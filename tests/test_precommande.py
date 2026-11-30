@@ -49,7 +49,7 @@ PRIX = {
     "codes": [
         {"code": "CREA4", "remise": 4.0, "debut": "2000-01-01", "fin": "2999-12-31", "qui": "essai"}
     ],
-    "maquette": True,
+    "ouverte": False,
 }
 SECRET = "whsec_essai"
 MONTANTS = {
@@ -791,3 +791,43 @@ class PageSimpleTestCase(AioHTTPTestCase):
         self.assertIn("noindex", texte)
         self.assertEqual(texte.count("ps-commander"), 1)  # un seul bouton d'action
         self.assertIn("20 €", texte)
+
+
+class OuvertureTestCase(AioHTTPTestCase):
+    """Interrupteur unique de l'ouverture (Hugo, 30/11) : `"ouverte"` dans precommande.json bascule boutons,
+    liens CGV et mentions légales, indexation de /precommande et sitemap."""
+
+    async def get_application(self):
+        return make_app(db_client=AsyncMongoMockClient(), simple_cookie_storage=True)
+
+    def ouvrir(self, ouverte):
+        p = mock.patch.object(boutique, "lire_prix", lambda: dict(PRIX, ouverte=ouverte))
+        p.start()
+        self.addCleanup(p.stop)
+
+    async def test_fermee(self):
+        self.ouvrir(False)
+        vitrine = await (await self.client.get("/")).text()
+        self.assertIn(
+            'href="https://www.instagram.com/playmatatak/" rel="noopener" target="_blank"', vitrine
+        )
+        self.assertNotIn('href="/precommande"', vitrine)
+        self.assertNotIn('href="/cgv"', vitrine)
+        self.assertNotIn("/precommande", await (await self.client.get("/sitemap.xml")).text())
+        page = await (await self.client.get("/precommande")).text()
+        self.assertIn('content="noindex"', page)
+        self.assertIn("Mode test", page)
+
+    async def test_ouverte(self):
+        self.ouvrir(True)
+        vitrine = await (await self.client.get("/")).text()
+        self.assertIn('href="/precommande">Précommander', vitrine)
+        self.assertNotIn('target="_blank">Précommander', vitrine)  # Instagram reste en pied de page
+        self.assertIn('href="/cgv"', vitrine)
+        self.assertIn('href="/mentions-legales"', vitrine)
+        plan = await (await self.client.get("/sitemap.xml")).text()
+        for page in ("/precommande<", "/cgv<", "/mentions-legales<"):
+            self.assertIn(page, plan)
+        page = await (await self.client.get("/precommande")).text()
+        self.assertNotIn('content="noindex"', page)
+        self.assertNotIn("Mode test", page)

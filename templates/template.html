@@ -26,9 +26,9 @@
     </nav>
     <div class="site-buttons">
         {#- passer du jeu à la vente d'un clic, mêmes boutons que la barre de la vitrine (Hugo, 18/11) -#}
-        {%- from "precommande.html" import sortie_url, sortie_texte %}
+        {%- from "precommande.html" import sortie_url, sortie_texte, sortie_cible %}
         <a class="mt-btn mt-btn-petit mt-btn-ligne mt-vers-vitrine" href="/">Le jeu de société</a>
-        <a class="mt-btn mt-btn-petit mt-btn-or mt-vers-achat" href="{{ sortie_url }}" rel="noopener" target="_blank">{{ sortie_texte }}</a>
+        <a class="mt-btn mt-btn-petit mt-btn-or mt-vers-achat" href="{{ sortie_url }}"{{ sortie_cible|safe }}>{{ sortie_texte }}</a>
         {% if anon %}
         {# Invité : on montre l'action (« Se connecter ») ; le nom tiré au hasard n'est qu'une précision #}
         <a class="mt-profil" href="/connexion" title="Vous jouez en invité : {{ username.split('#')[0] }}"><span class="av"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span><span class="nom">Se connecter<small>Invité : {{ username.split("#")[0] }}</small></span></a>

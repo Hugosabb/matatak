@@ -42,7 +42,7 @@
 </head>
 <body>
 {#- Bouton d'achat : adresse dans precommande.html (un seul endroit pour la vitrine et le site de jeu) -#}
-{%- from "precommande.html" import precommande_url, sortie_url, sortie_texte -%}
+{%- from "precommande.html" import precommande_url, sortie_url, sortie_texte, sortie_cible -%}
 {#- Témoignage de Gartin591 : la section n'apparaît que quand la vidéo (fichier dans static/, depuis le dépôt privé)
     et sa phrase exacte sont renseignées. -#}
 {%- set gartin_video = "/static/images/background/vitrine/temoins/gartin" -%}  {#- sans extension : .webm, .mp4 et .webp (affiche) -#}
@@ -75,7 +75,7 @@
     </ul>
     <div class="nav-boutons">
       <a class="mt-btn mt-btn-petit mt-btn-ligne" href="/jouer">Jouer en ligne</a>
-      <a class="mt-btn mt-btn-petit mt-btn-or" href="{{ sortie_url }}" rel="noopener" target="_blank">{{ sortie_texte }}</a>
+      <a class="mt-btn mt-btn-petit mt-btn-or" href="{{ sortie_url }}"{{ sortie_cible|safe }}>{{ sortie_texte }}</a>
     </div>
   </div>
 </nav>
@@ -96,7 +96,7 @@
         <span class="printemps"><img src="{{ v }}/pictos/age.webp" width="120" height="120" alt="">Dès 7 ans</span>
       </div>
       <div class="actions">
-        <a class="mt-btn mt-btn-or" href="{{ sortie_url }}" rel="noopener" target="_blank">{{ sortie_texte }}</a>
+        <a class="mt-btn mt-btn-or" href="{{ sortie_url }}"{{ sortie_cible|safe }}>{{ sortie_texte }}</a>
         <a class="essayer" href="/jouer">ou essayer gratuitement en ligne<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></a>
       </div>
     </div>
@@ -338,7 +338,7 @@
       <h2 class="question"><span>À vous de jouer&nbsp;!</span></h2>
       <p class="rassembler"><span>Pour rassembler ceux qui adorent les échecs</span> <span>et ceux qui n'ont jamais osé.</span></p>
       <div class="suivre">
-        <a class="mt-btn mt-btn-or" href="{{ sortie_url }}" rel="noopener" target="_blank">{{ sortie_texte }}</a>
+        <a class="mt-btn mt-btn-or" href="{{ sortie_url }}"{{ sortie_cible|safe }}>{{ sortie_texte }}</a>
       </div>
       <p class="contenu dans-boite"><b>Dans la boîte</b> 1 plateau · 84 cartes Personnages avec les 6 déplacements des échecs et 12 nouveaux déplacements · 4 cartes d'aide · 1 livret de règles · 1 insert de rangement pour les cartes</p>
       {#- plus de « 4 extensions » (Hugo, 23/11 : elles sortiront en vente plus tard) -#}
@@ -373,8 +373,11 @@
       <a href="https://github.com/Hugosabb/matatak" rel="noopener" target="_blank">Code source</a>
       <a href="https://github.com/gbtami/pychess-variants" rel="noopener" target="_blank">Merci à pychess</a>
       <a href="/confidentialite">Confidentialité</a>
-      {#- CGV et mentions légales cachées tant qu'elles sont en brouillon (Hugo, 24/11) : remettre
-          <a href="/cgv">CGV</a> <a href="/mentions-legales">Mentions légales</a> -#}
+      {#- CGV et mentions légales : affichées à l'ouverture des précommandes (cachées en brouillon, Hugo, 24/11) -#}
+      {%- if precommande_ouverte() %}
+      <a href="/cgv">CGV</a>
+      <a href="/mentions-legales">Mentions légales</a>
+      {%- endif %}
     </nav>
   </div>
 </footer>
@@ -382,7 +385,7 @@
 {#- téléphone : une seule action, la précommande (option A, Hugo 18/11) ; le jeu en ligne reste en haut (« essayer »),
     dans « Toujours un adversaire » et en pied de page -#}
 <div class="collante" id="collante">
-  <a class="mt-btn mt-btn-petit mt-btn-or" href="{{ sortie_url }}" rel="noopener" target="_blank">{{ sortie_texte }}</a>
+  <a class="mt-btn mt-btn-petit mt-btn-or" href="{{ sortie_url }}"{{ sortie_cible|safe }}>{{ sortie_texte }}</a>
 </div>
 {#- (Hugo, 24/11) quand une animation se termine, une flèche invite à descendre ; elle part dès qu'on défile -#}
 <button type="button" class="suite-bas" aria-label="Voir la suite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>

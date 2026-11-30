@@ -41,6 +41,16 @@ services:
       - GOOGLE_CLIENT_ID
       - GOOGLE_CLIENT_SECRET
       - ADMINS
+      # Précommande (vides = paiement, e-mails et recherche des relais fermés) : valeurs dans le .env du serveur
+      - STRIPE_SECRET_KEY
+      - STRIPE_WEBHOOK_SECRET
+      - SMTP_HOTE
+      - SMTP_PORT
+      - SMTP_UTILISATEUR
+      - SMTP_MOT_DE_PASSE
+      - COURRIEL_DE
+      - CHRONOPOST_COMPTE
+      - CHRONOPOST_MOT_DE_PASSE
     depends_on:
       - "mongodb"
     # Journaux du serveur (requêtes, pseudos) : 5 × 10 Mo au plus, les plus anciens sont effacés

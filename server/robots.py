@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from aiohttp import web
 
+import boutique
 from settings import URI
 
 # Référencement (10/11/2026) : seules les pages publiques sont à explorer ; les parties, profils,
@@ -40,7 +41,10 @@ async def robots(request):
 
 
 async def sitemap(request):
-    urls = "".join("<url><loc>%s%s</loc></url>" % (URI, page) for page in PAGES)
+    pages = PAGES + (
+        ["/precommande", "/cgv", "/mentions-legales"] if boutique.precommande_ouverte() else []
+    )
+    urls = "".join("<url><loc>%s%s</loc></url>" % (URI, page) for page in pages)
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">%s</urlset>' % urls

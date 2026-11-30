@@ -7,7 +7,7 @@
 <meta name="description" content="Précommandez MATATAK, le plaisir des échecs, enfin accessible : 2 à 4 joueurs, 30 minutes, dès 7 ans. Le jeu, puis ses 4 extensions, une par Saison.">
 <meta name="theme-color" content="#12100e">
 <meta name="color-scheme" content="dark">
-<meta name="robots" content="noindex">
+{% if not prix.ouverte %}<meta name="robots" content="noindex">{% endif %}
 <style>html { background: #12100e; color-scheme: dark; }</style>
 <link rel="stylesheet" href="{{ static('fonts/polices.css') }}">
 <link rel="stylesheet" href="{{ static('matatak-ui.css') }}">
@@ -68,7 +68,7 @@
 </nav>
 
 <main>
-  {%- if prix.maquette %}
+  {%- if not prix.ouverte %}
   <p class="pc-maquette">Mode test&nbsp;: prix et dates à valider{% if paiement_ouvert %}, paiement Stripe en mode test (carte 4242 4242 4242 4242){% else %}, paiement pas encore branché{% endif %}.</p>
   {%- endif %}
 

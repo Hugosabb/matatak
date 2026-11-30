@@ -87,6 +87,19 @@ def lire_prix() -> dict:
     return json.loads(FICHIER_PRIX.read_text(encoding="utf-8"))
 
 
+def precommande_ouverte() -> bool:
+    """Interrupteur unique de l'ouverture des précommandes : `"ouverte": true` dans precommande.json (site-prive).
+
+    Il bascule ensemble : les boutons « Précommander » (vitrine, en-tête du site de jeu) vers /precommande au lieu
+    d'Instagram, les liens CGV et mentions légales, l'indexation de /precommande et le sitemap, le bandeau « Mode
+    test » de la page. Le paiement, lui, dépend en plus des clés Stripe. Fichier absent ou illisible : fermée.
+    """
+    try:
+        return bool(lire_prix().get("ouverte"))
+    except (OSError, ValueError):
+        return False
+
+
 def centimes(euros: float) -> int:
     return int(round(euros * 100))
 

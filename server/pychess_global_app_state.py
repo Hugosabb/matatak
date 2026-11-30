@@ -48,6 +48,7 @@ from tournament.scheduler import (
     create_scheduled_tournaments,
 )
 from seek import Seek
+import boutique
 from settings import (
     FISHNET_KEYS,
     DISCORD_TOKEN,
@@ -455,6 +456,8 @@ class PychessGlobalAppState:
         env.globals["languages"] = LANGUAGES
         env.globals["asseturl"] = STATIC_ROOT
         env.globals["home"] = URI
+        # ouverture des précommandes (boutons, liens CGV, indexation) : un seul réglage dans precommande.json
+        env.globals["precommande_ouverte"] = boutique.precommande_ouverte
 
     def __start_bots(self):
         rm = self.users["Random-Mover"]
