@@ -14,6 +14,7 @@ import io
 import json
 import re
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import aiohttp_jinja2
 from aiohttp import web
@@ -38,6 +39,19 @@ def cellule_csv(v: str) -> str:
     return v
 
 
+PARIS = ZoneInfo("Europe/Paris")
+STATUTS = {"payee": "payée", "en_attente": "en attente", "echouee": "échouée"}
+
+
+def heure_de_paris(d):
+    """La base rend l'heure en UTC (avec ou sans fuseau selon le client) : Hugo la lit à l'heure de Paris."""
+    if not isinstance(d, datetime):
+        return d
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=timezone.utc)
+    return d.astimezone(PARIS)
+
+
 async def _admin(request):
     user, context = await get_user_context(request)
     if user.anon or user.username not in ADMINS:
@@ -51,7 +65,7 @@ def _ligne(c: dict) -> dict:
     return {
         "id": c["_id"],
         "numero": str(c["_id"])[-8:].upper(),
-        "cree": c.get("cree"),
+        "cree": heure_de_paris(c.get("cree")),
         "nom": c.get("nom") or "",
         "email": c.get("email") or "",
         "telephone": c.get("telephone") or "",
@@ -77,6 +91,7 @@ def _ligne(c: dict) -> dict:
         "total": boutique.euros_texte(c["total"]) if c.get("total") is not None else "",
         "code": c.get("code") or "",
         "statut": c.get("statut") or "",
+        "statut_texte": STATUTS.get(c.get("statut"), c.get("statut") or ""),
         "etape": c.get("etape") or "",
         "suivi": c.get("suivi") or "",
         "test": bool(c.get("test")),
@@ -120,7 +135,7 @@ async def export_csv(request):
     colonnes = [
         ("numero", "Commande"),
         ("cree", "Date"),
-        ("statut", "Paiement"),
+        ("statut_texte", "Paiement"),
         ("etape", "Étape"),
         ("nom", "Nom"),
         ("email", "E-mail"),

@@ -38,7 +38,7 @@
         <td>{{ c.articles }}{% if c.code %}<br><small>code {{ c.code }}</small>{% endif %}</td>
         <td>{{ c.mode }}<br><small>{{ c.relais or c.adresse }}</small></td>
         <td>{{ c.total }}</td>
-        <td>{{ c.statut }}</td>
+        <td>{{ c.statut_texte }}</td>
         <td>{{ c.etape }}{% if c.suivi %}<br><small>{{ c.suivi }}</small>{% endif %}</td>
       </tr>
     {%- else %}

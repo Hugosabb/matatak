@@ -777,6 +777,17 @@ class CourrielsTestCase(AioHTTPTestCase):
         for v in ("+33 6 12 34 56 78", "Hugo", "14 rue de Caen", "29 €", ""):
             self.assertEqual(commandes.cellule_csv(v), v)
 
+    def test_commandes_a_l_heure_de_paris_et_statut_en_francais(self):
+        from datetime import datetime, timezone
+
+        ligne = commandes._ligne(
+            {"_id": "cs_test_1", "cree": datetime(2026, 11, 30, 23, 53), "statut": "payee"}
+        )
+        self.assertEqual(ligne["cree"].strftime("%d/%m %H:%M"), "01/12 00:53")
+        self.assertEqual(ligne["statut_texte"], "payée")
+        avec_fuseau = datetime(2026, 7, 1, 10, 0, tzinfo=timezone.utc)
+        self.assertEqual(commandes.heure_de_paris(avec_fuseau).hour, 12)  # heure d'été
+
 
 class PagesLegalesTestCase(AioHTTPTestCase):
     """/cgv et /mentions-legales : texte du dépôt privé ; bandeau « Brouillon » tant qu'il reste à compléter."""
