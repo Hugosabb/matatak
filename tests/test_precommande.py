@@ -334,6 +334,27 @@ class PrecommandeTestCase(AioHTTPTestCase):
         self.assertEqual(c["statut"], "payee")
         self.assertEqual(len(c["evenements"]), 2)
 
+    async def test_une_commande_payee_ne_redescend_pas(self):
+        """Stripe ne garantit pas l'ordre : « payée » puis un vieux « en attente » laisse la commande payée."""
+        with self.cles():
+            await self.envoyer(
+                {
+                    "id": "e2",
+                    "type": "checkout.session.async_payment_succeeded",
+                    "data": {"object": session_payee()},
+                }
+            )
+            await self.envoyer(
+                {
+                    "id": "e1",
+                    "type": "checkout.session.completed",
+                    "data": {"object": session_payee(payment_status="unpaid")},
+                }
+            )
+        c = await get_app_state(self.app).db.commande.find_one({})
+        self.assertEqual((c["statut"], c["paiement"]), ("payee", "paid"))
+        self.assertEqual(len(c["evenements"]), 2)
+
     async def test_retrait_gratuit_sans_adresse(self):
         appels = []
         with self.cles(), mock.patch.object(boutique, "stripe", faux_stripe(appels=appels)):
@@ -745,6 +766,16 @@ class CourrielsTestCase(AioHTTPTestCase):
         self.assertIn("XY123456789FR", mail["brut"].decode("utf-8", "replace"))
         self.assertIn("Commande;Date;Paiement", csv)
         self.assertIn("XY123456789FR", csv)
+
+    def test_export_csv_sans_formule(self):
+        """Injection de formule : un nom tapé « =HYPERLINK(...) » ne doit pas devenir une formule dans Excel."""
+        self.assertEqual(
+            commandes.cellule_csv('=HYPERLINK("http://x")'), '\'=HYPERLINK("http://x")'
+        )
+        for v in ("+cmd|' /C calc'!A0", "-2+3", "@SUM(A1)", "\tx"):
+            self.assertTrue(commandes.cellule_csv(v).startswith("'"), v)
+        for v in ("+33 6 12 34 56 78", "Hugo", "14 rue de Caen", "29 €", ""):
+            self.assertEqual(commandes.cellule_csv(v), v)
 
 
 class PagesLegalesTestCase(AioHTTPTestCase):

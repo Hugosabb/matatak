@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 from datetime import datetime, timezone
 
 import aiohttp_jinja2
@@ -22,6 +23,19 @@ import courriels
 from pychess_global_app_state_utils import get_app_state
 from settings import ADMINS
 from views import get_user_context
+
+
+# un numéro de téléphone (« +33 6 12 34 56 78 ») commence par « + » sans être une formule
+TELEPHONE = re.compile(r"^\+?[0-9 .()-]+$")
+
+
+def cellule_csv(v: str) -> str:
+    """Une cellule de l'export telle qu'Excel ne l'exécutera pas : un nom, une adresse ou un relais (tapés par le
+    client) qui commence par =, +, -, @ ou une tabulation deviendrait une formule à l'ouverture du fichier
+    (injection de formule). On la préfixe d'une apostrophe, qui force le texte."""
+    if v and v[0] in "=+-@\t\r" and not TELEPHONE.match(v):
+        return "'" + v
+    return v
 
 
 async def _admin(request):
@@ -131,7 +145,7 @@ async def export_csv(request):
                 v = v.strftime("%d/%m/%Y %H:%M")
             elif isinstance(v, bool):
                 v = "oui" if v else ""
-            ligne.append(v)
+            ligne.append(cellule_csv(str(v)))
         w.writerow(ligne)
     return web.Response(
         body=("﻿" + sortie.getvalue()).encode("utf-8"),

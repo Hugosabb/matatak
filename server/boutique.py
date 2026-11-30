@@ -620,6 +620,12 @@ async def webhook(request: web.Request) -> web.Response:
     if db is None:
         log.error("Précommande : pas de base, commande %s non enregistrée", session.get("id"))
         return web.Response(status=503, text="base")
+    # Stripe ne garantit pas l'ordre des événements : un ancien « en attente » arrivé après « payée » ne fait pas
+    # redescendre une commande payée (elle disparaîtrait de l'export et des nouvelles d'étape)
+    existante = await db.commande.find_one({"_id": session["id"]}, {"statut": 1})
+    if existante and existante.get("statut") == "payee" and statut != "payee":
+        statut = "payee"
+        commande["paiement"] = "paid"
     # même session reçue deux fois (Stripe réessaie) : on met à jour, sans doublon
     await db.commande.update_one(
         {"_id": session["id"]},
