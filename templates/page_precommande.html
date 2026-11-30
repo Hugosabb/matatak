@@ -77,7 +77,7 @@
        celle du milieu est volontairement sobre. Téléphone : un résumé des 3 côte à côte, puis chaque offre en détail. -->
   <section class="pc-offres" id="offres">
     <div class="mt-wrap">
-      <div class="surtitre"><i class="mt-losange"></i>Précommande · livraison {{ prix.dates.objectif }}</div>
+      <div class="surtitre"><i class="mt-losange"></i>Précommande · expédition {{ prix.dates.expedition }}</div>
       <h1 class="titre">Un cadeau original et intelligent</h1>
       <p class="sous-titre">À offrir, ou à vous offrir.</p>
 
@@ -296,7 +296,10 @@
     <div class="mt-wrap etroit">
       <h2 class="titre">Questions</h2>
       <div class="faq">
-        <details open><summary>Quand vais-je recevoir le jeu&nbsp;?</summary><p>Notre objectif est de vous le livrer {{ prix.dates.objectif }}.
+        <details open><summary>Quand vais-je recevoir le jeu&nbsp;?</summary><p>Les jeux sortent de fabrication le {{ prix.dates.fabrication }}.
+          En point relais, nous les expédions {{ prix.dates.expedition }}, dès leur arrivée à Caen.
+          {%- if ret.nom %} En retrait à la boutique {{ ret.nom }}, votre jeu vous y attend {{ prix.dates.retrait }}.{% endif %}
+          {%- if prix.dates.cadeau %} {{ prix.dates.cadeau }}{% endif %}
           {%- if prix.dates.au_plus_tard %} S'il n'est pas expédié le {{ prix.dates.au_plus_tard }}, vous pouvez annuler votre commande et vous êtes remboursé en entier.{% else %} <span class="a-fixer">Date limite d'expédition à fixer, avec le remboursement si elle n'est pas tenue.</span>{% endif %}
           Nous vous écrivons à chaque étape&nbsp;: fabrication, arrivée des boîtes, expédition.</p></details>
         <details><summary>Combien coûte la livraison&nbsp;?</summary><p>{{ euros(liv.prix) }} en point relais {{ liv.mode }}, offerte dès {{ euros(liv.offerte_des) }} d'achat. Nous livrons en {{ liv.zone }}.{% if ret.nom %} Vous pouvez aussi retirer votre commande gratuitement à la boutique {{ ret.nom }}, {{ ret.adresse }} à {{ ret.ville }}&nbsp;: nous vous prévenons dès qu'elle vous y attend.{% endif %}</p></details>

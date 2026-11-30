@@ -44,9 +44,9 @@
       {%- if commande.total is not none %}<p>Total payé&nbsp;: <b>{{ euros(commande.total / 100) }}</b>{% if commande.remise %} (code promo&nbsp;: −{{ euros(commande.remise / 100) }}){% endif %}.</p>{% endif %}
       {%- endif %}
       {%- if commande and commande.mode_livraison == "retrait" and prix.retrait %}
-      <p>Vous la retirerez gratuitement à la boutique <b>{{ prix.retrait.nom }}</b>, {{ prix.retrait.adresse }}, {{ prix.retrait.code_postal }} {{ prix.retrait.ville }}. Nous vous prévenons dès qu'elle vous y attend ({{ prix.dates.objectif }}).</p>
+      <p>Vous la retirerez gratuitement à la boutique <b>{{ prix.retrait.nom }}</b>, {{ prix.retrait.adresse }}, {{ prix.retrait.code_postal }} {{ prix.retrait.ville }}. Nous vous prévenons dès qu'elle vous y attend ({{ prix.dates.retrait }}).</p>
       {%- else %}
-      <p>Livraison {{ prix.dates.objectif }} en point relais. Nous vous écrivons à chaque étape&nbsp;: fabrication, arrivée des boîtes, expédition.</p>
+      <p>Expédition {{ prix.dates.expedition }} en point relais. Nous vous écrivons à chaque étape&nbsp;: fabrication, arrivée des boîtes, expédition.</p>
       {%- endif %}
       {%- endif %}
       <div class="actions">

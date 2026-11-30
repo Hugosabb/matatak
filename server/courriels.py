@@ -179,7 +179,20 @@ SIGNATURE = "À très vite sur le plateau,\nHugo, pour l'équipe MATATAK"
 
 def confirmation(commande: dict, prix: dict) -> EmailMessage:
     """Confirmation de commande, avec les CGV en pièce jointe (support durable)."""
-    objectif = (prix.get("dates") or {}).get("objectif") or "dès que possible"
+    retrait = commande.get("mode_livraison") == "retrait"
+    quand = (
+        boutique.date_prevue(prix, commande.get("mode_livraison") or "relais") or "dès que possible"
+    )
+    if retrait:
+        prevu = (
+            "Retrait prévu : %s. Nous vous écrivons à chaque étape : fabrication, arrivée du jeu "
+            "à la boutique." % quand
+        )
+    else:
+        prevu = (
+            "Expédition prévue : %s. Nous vous écrivons à chaque étape : fabrication, expédition, "
+            "livraison." % quand
+        )
     paragraphes = [
         "Bonjour %s," % (commande.get("nom") or ""),
         "Merci pour votre précommande de MATATAK ! Elle est bien enregistrée et payée.",
@@ -187,8 +200,7 @@ def confirmation(commande: dict, prix: dict) -> EmailMessage:
         _lignes(commande),
         _montants(commande),
         _livraison(commande, prix),
-        "Livraison prévue : %s. Nous vous écrivons à chaque étape : fabrication, expédition, livraison."
-        % objectif,
+        prevu,
         "Vous pouvez changer d'avis : vous avez 14 jours après la réception pour nous retourner le jeu, et vous "
         "êtes remboursé. Nos conditions générales de vente sont jointes à cet e-mail.",
         "Une question ? Répondez simplement à cet e-mail (%s)." % CONTACT,

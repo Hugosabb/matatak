@@ -42,6 +42,18 @@ API = "https://api.stripe.com/v1"
 ICONE = "https://matatak.org/static/favicon/android-icon-512x512.png"
 BOITE = "https://matatak.org/static/images/background/precommande/boite.jpg"  # JPG : Stripe ignore le WebP du site
 MODES_LIVRAISON = ("relais", "retrait")
+
+
+def date_prevue(prix: dict, mode: str) -> str:
+    """Quand le client aura son jeu, tel qu'on l'écrit après « expédition » ou « retrait » (« fin décembre »).
+
+    Point relais : `dates.expedition` ; retrait en boutique : `dates.retrait` (precommande.json, site-prive).
+    Jamais « avant Noël » par défaut : les jeux sortent de fabrication le 18/12 (Hugo, 30/11).
+    """
+    dates = prix.get("dates") or {}
+    return dates.get("retrait" if mode == "retrait" else "expedition") or ""
+
+
 # Moyens de paiement montrés : carte (avec Apple Pay et Google Pay) et Link ; PayPal s'il est activé dans le
 # tableau de bord. Retirés (décision d'Hugo, 20/11) : les moyens étrangers (on ne livre qu'en France) et ceux
 # qui coûtent bien plus cher sans servir à des paniers de quelques dizaines d’euros (Klarna 4,99 % + 0,40 €, Amazon Pay).
@@ -308,7 +320,6 @@ async def creer_session(
     }
     retour = adresse_retour(request)
     texte = texte_panier(panier)
-    expedition = prix.get("dates", {}).get("objectif", "")
     params = {
         "mode": "payment",
         "locale": "fr",
@@ -365,9 +376,15 @@ async def creer_session(
             "Code promo %s appliqué sur L'Essentiel : %s économisés."
             % (code, euros_texte(remise_totale))
         )
-    if expedition:
+    quand = date_prevue(prix, mode)
+    if quand and mode == "retrait":
         message.append(
-            "Précommande : livraison %s. Vous recevrez un e-mail à chaque étape." % expedition
+            "Précommande : votre jeu vous attendra à la boutique %s %s. Vous recevrez un e-mail à "
+            "chaque étape." % ((prix.get("retrait") or {}).get("nom", ""), quand)
+        )
+    elif quand:
+        message.append(
+            "Précommande : expédition %s. Vous recevrez un e-mail à chaque étape." % quand
         )
     if message:
         params["custom_text"] = {"submit": {"message": " ".join(message)}}

@@ -34,7 +34,13 @@ PRIX = {
         "ville": "Caen",
         "logo": "",
     },
-    "dates": {"objectif": "avant Noël", "expedition": "", "au_plus_tard": ""},
+    "dates": {
+        "fabrication": "18 décembre",
+        "expedition": "fin décembre",
+        "retrait": "dès le 23 décembre",
+        "au_plus_tard": "",
+        "cadeau": "",
+    },
     "newsletter": {
         "paliers": [
             {"code": "ESSAI4", "remise": 4.0, "fin": "2999-12-25", "fin_texte": "25 décembre"}
@@ -233,6 +239,11 @@ class PrecommandeTestCase(AioHTTPTestCase):
             appels[-1][2]["metadata"],
             {"panier": "jeu*1", "origine": "precommande", "livraison": "relais"},
         )
+        # plus de « livraison avant Noël » : jeux prêts le 18/12 (Hugo, 30/11)
+        self.assertIn(
+            "Précommande : expédition fin décembre.",
+            appels[-1][2]["custom_text"]["submit"]["message"],
+        )
 
     async def test_livraison_offerte_des_le_seuil(self):
         appels = []
@@ -338,6 +349,10 @@ class PrecommandeTestCase(AioHTTPTestCase):
         self.assertNotIn("shipping_address_collection", params)
         self.assertEqual(params["metadata"]["livraison"], "retrait")
         self.assertTrue(params["name_collection"]["individual"]["enabled"])
+        self.assertIn(
+            "votre jeu vous attendra à la boutique Le Pion Magique dès le 23 décembre.",
+            params["custom_text"]["submit"]["message"],
+        )
 
     async def test_mode_de_livraison_inconnu(self):
         with self.cles(), mock.patch.object(boutique, "stripe", faux_stripe()):
@@ -683,6 +698,8 @@ class CourrielsTestCase(AioHTTPTestCase):
         self.assertIn("1 × MATATAK, le jeu + les 4 extensions", texte)
         self.assertIn("Total payé : 47,50 €", texte)
         self.assertIn("14 jours", texte)
+        self.assertIn("Expédition prévue : fin décembre.", texte)
+        self.assertNotIn("Noël", texte)
 
     def test_confirmation_avec_les_cgv(self):
         with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False) as f:
