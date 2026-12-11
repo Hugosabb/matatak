@@ -851,7 +851,7 @@ class OuvertureTestCase(AioHTTPTestCase):
         self.ouvrir(False)
         vitrine = await (await self.client.get("/")).text()
         self.assertIn(
-            'href="https://www.instagram.com/playmatatak/" rel="noopener" target="_blank"', vitrine
+            'href="https://www.instagram.com/matatakgame/" rel="noopener" target="_blank"', vitrine
         )
         self.assertNotIn('href="/precommande"', vitrine)
         self.assertNotIn('href="/cgv"', vitrine)
