@@ -226,6 +226,12 @@ def confirmation(commande: dict, prix: dict) -> EmailMessage:
         prevu = boutique.phrase_retrait(prix) or (
             "Nous vous écrivons pour convenir d'un lieu et d'un moment."
         )
+    elif commande.get("mode_livraison") == "express":
+        # express pour Noël (Hugo, 16/12) : « Expédié le mardi 22 décembre, livré en 24 h… » (precommande.json)
+        express = prix.get("express") or {}
+        prevu = "Livraison express. %s Nous vous écrivons dès que le colis part." % (
+            express.get("phrase") or "Expédition %s." % quand
+        )
     else:
         prevu = (
             "Expédition prévue : %s. Nous vous écrivons à chaque étape : fabrication, expédition, "

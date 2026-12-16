@@ -235,6 +235,17 @@
             <span class="prix-mode" data-prix-relais>{{ euros(liv.prix) }}</span>
           </span>
         </label>
+        {%- if express %}
+        {#- express pour Noël (Hugo, 16/12) : toujours payant, disparaît après `express.fin` (precommande.json) -#}
+        <label class="mode">
+          <input type="radio" name="livraison" value="express">
+          <span class="carte-mode">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+            <span class="texte-mode"><b>{{ express.nom }}</b><small>{{ express.phrase }}{% if express.fin_texte %} Commandez avant le {{ express.fin_texte }}.{% endif %}</small></span>
+            <span class="prix-mode">{{ euros(express.prix) }}</span>
+          </span>
+        </label>
+        {%- endif %}
         {%- if ret.nom %}
         {#- remise en main propre à Caen (Hugo, 14/12 ; mode interne « retrait ») : ni adresse ni boutique, le lieu et le
             moment sont donnés par e-mail -#}
@@ -270,7 +281,7 @@
           <div class="jauge"><i></i></div>
         </div>
         <p class="sous-total"><span>Articles</span><span></span></p>
-        <p class="port"><span data-relais="Livraison {{ liv.mode }}" data-retrait="{{ ret.nom }}">Livraison {{ liv.mode }}</span><span></span></p>
+        <p class="port"><span data-relais="Livraison {{ liv.mode }}" data-retrait="{{ ret.nom }}" data-express="Livraison {{ express.nom if express else '' }}">Livraison {{ liv.mode }}</span><span></span></p>
         <p class="remise" hidden><span></span><span></span></p>
         <p class="total"><span>Total TTC</span><span></span></p>
       </div>

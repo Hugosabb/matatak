@@ -78,8 +78,8 @@ def _ligne(c: dict) -> dict:
             "%d × %s" % (x.get("n", 1), courriels.nom_article(x.get("cle", "")))
             for x in c.get("panier", [])
         ),
-        "mode": (
-            "Remise en main propre" if c.get("mode_livraison") == "retrait" else "Chronopost Relais"
+        "mode": {"retrait": "Remise en main propre", "express": "EXPRESS (22/12)"}.get(
+            c.get("mode_livraison"), "Chronopost Relais"
         ),
         # remise en main propre : la réponse à « Vous l'aimeriez avant Noël ? » (« Oui, si possible », « Pas pressé »)
         "avant_noel": boutique.AVANT_NOEL.get(c.get("avant_noel") or "", ""),

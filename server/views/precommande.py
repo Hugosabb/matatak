@@ -82,6 +82,7 @@ def prix_pour_la_page(prix: dict) -> str:
     promo (ceux de la newsletter, donnés contre l'e-mail, et ceux des créateurs) : ils n'ont pas à être dans la page.
     """
     liv = prix.get("livraison") or {}
+    express = boutique.express_ouvert(prix)
     return json.dumps(
         {
             "jeu": prix.get("jeu"),
@@ -89,6 +90,8 @@ def prix_pour_la_page(prix: dict) -> str:
             "extension": prix.get("extension"),
             "extensions_dispo": prix.get("extensions_dispo", True),
             "livraison": {"prix": liv.get("prix"), "offerte_des": liv.get("offerte_des")},
+            # express pour Noël (Hugo, 16/12) : toujours payant, absent après sa date limite
+            "express": {"prix": express["prix"]} if express else None,
         }
     )
 
@@ -165,6 +168,7 @@ async def precommande(request):
         "paiement_ouvert": bool(boutique.cle_stripe()),
         "ext_dispo": boutique.extensions_dispo(prix),
         "relais_actif": relais.actif(),
+        "express": boutique.express_ouvert(prix),
         "offre": boutique.offre_newsletter(prix),
         "consentement": boutique.CONSENTEMENT,
         "consentement_prevenir": boutique.CONSENTEMENT_PREVENIR,

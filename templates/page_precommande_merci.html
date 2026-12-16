@@ -50,6 +50,9 @@
       {%- if contact_noel %}
       <p class="contact-noel">{{ contact_noel }}</p>
       {%- endif %}
+      {%- elif commande and commande.mode_livraison == "express" and prix.express %}
+      {#- express pour Noël (Hugo, 16/12) -#}
+      <p><b>{{ prix.express.nom }}</b>. {{ prix.express.phrase }}</p>
       {%- else %}
       <p>Expédition {{ prix.dates.expedition }} en point relais. Nous vous écrivons à chaque étape&nbsp;: fabrication, arrivée des boîtes, expédition.</p>
       {%- endif %}

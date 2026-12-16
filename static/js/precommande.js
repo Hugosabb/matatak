@@ -175,9 +175,11 @@
         }
         const vide = panier.size === 0;
         const retrait = mode === 'retrait';
+        // express pour Noël : toujours payant, même au-dessus du seuil de la livraison offerte
+        const express = mode === 'express' && prix.express ? prix.express : null;
         if (blocRelais) blocRelais.hidden = retrait || panier.size === 0;
-        const offert = articles >= liv.offerte_des;
-        const port = vide || offert || retrait ? 0 : liv.prix;
+        const offert = !express && articles >= liv.offerte_des;
+        const port = vide || retrait ? 0 : express ? express.prix : offert ? 0 : liv.prix;
 
         document.querySelectorAll('.compteur').forEach((c) => {
             const n = panier.get(c.dataset.cle) || 0;
@@ -192,13 +194,14 @@
         carte.querySelector('.eco-total').textContent = eco > 0 ? `Avec les packs, vous économisez ${euros(eco)}` : '';
         carte.querySelector('.sous-total span:last-child').textContent = euros(articles);
         const libelle = carte.querySelector('.port span:first-child');
-        libelle.textContent = retrait ? libelle.dataset.retrait : libelle.dataset.relais;
+        libelle.textContent = retrait ? libelle.dataset.retrait : express ? libelle.dataset.express : libelle.dataset.relais;
         carte.querySelector('.port span:last-child').textContent = retrait ? 'Gratuit' : offert ? 'Offerte' : euros(port);
         carte.querySelector('.port').classList.toggle('offerte', (offert || retrait) && !vide);
         const prixRelais = carte.querySelector('[data-prix-relais]');
         if (prixRelais) {
-            prixRelais.textContent = offert ? 'Offerte' : euros(liv.prix);
-            prixRelais.classList.toggle('gratuit', offert);
+            const relaisOffert = articles >= liv.offerte_des;
+            prixRelais.textContent = relaisOffert ? 'Offerte' : euros(liv.prix);
+            prixRelais.classList.toggle('gratuit', relaisOffert);
         }
         // code promo : une remise sur chaque Essentiel, le jeu seul (le serveur refait le calcul)
         const nJeux = panier.get('jeu') || 0;
@@ -219,7 +222,7 @@
 
         // livraison offerte : dit ce qu'on perdrait (aversion à la perte), pas ce qu'on gagne
         const seuil = carte.querySelector('.seuil');
-        seuil.hidden = vide || retrait;
+        seuil.hidden = vide || retrait || Boolean(express);
         seuil.querySelector('p').textContent = offert
             ? 'La livraison vous est offerte.'
             : `Plus que ${euros(liv.offerte_des - articles)} pour ne pas payer la livraison.`;
@@ -312,7 +315,7 @@
             const rep = await fetch('/precommande/paiement', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ panier: [...panier].map(([cle, n]) => ({ cle, n })), livraison: mode, code: applique ? applique.code : '', relais: mode === 'relais' ? relais : null, cgv: caseCgv.checked }),
+                body: JSON.stringify({ panier: [...panier].map(([cle, n]) => ({ cle, n })), livraison: mode, code: applique ? applique.code : '', relais: mode === 'relais' || mode === 'express' ? relais : null, cgv: caseCgv.checked }),
             });
             const donnees = await rep.json().catch(() => ({}));
             if (rep.ok && donnees.url) {

@@ -41,7 +41,8 @@ API = "https://api.stripe.com/v1"
 # icône carrée (l'étoile et les yeux) : le logo large chevauchait la flèche de retour sur téléphone (Hugo, 20/11)
 ICONE = "https://matatak.org/static/favicon/android-icon-512x512.png"
 BOITE = "https://matatak.org/static/images/background/precommande/boite.jpg"  # JPG : Stripe ignore le WebP du site
-MODES_LIVRAISON = ("relais", "retrait")
+# « express » (Hugo, 16/12) : Chronopost express pour Noël, payant, proposé jusqu'à `express.fin` (precommande.json)
+MODES_LIVRAISON = ("relais", "retrait", "express")
 # Sans recherche des relais (pas de compte Chronopost) : Stripe demande l'adresse et un champ facultatif pour le
 # relais souhaité ; sinon nous expédions au relais le plus proche de l'adresse (CGV, art. 8). 50 caractères au plus.
 LIBELLE_RELAIS_SOUHAITE = "Point relais Chronopost souhaité (facultatif)"
@@ -85,12 +86,34 @@ def contact_noel(prix: dict) -> list:
     return moyens
 
 
+def express_ouvert(prix: dict, maintenant: datetime | None = None) -> dict | None:
+    """La livraison express (`express` de precommande.json) si elle est encore proposée, sinon None.
+
+    Hugo, 16/12 : Chronopost express pour Noël, expédiée le mardi 22 décembre ; plus proposée après `fin`
+    (date et heure ISO avec fuseau), ni si `nom` ou `prix` manquent.
+    """
+    express = prix.get("express") or {}
+    if not express.get("nom") or not express.get("prix"):
+        return None
+    try:
+        fin = datetime.fromisoformat(str(express.get("fin") or ""))
+    except ValueError:
+        return None
+    if fin.tzinfo is None:
+        fin = fin.replace(tzinfo=ZoneInfo("Europe/Paris"))
+    if (maintenant or datetime.now(timezone.utc)) >= fin:
+        return None
+    return express
+
+
 def date_prevue(prix: dict, mode: str) -> str:
     """Quand le client aura son jeu, tel qu'on l'écrit après « expédition » ou « remise » (« début janvier 2027 »).
 
     Point relais : `dates.expedition` ; remise en main propre : `dates.retrait` (precommande.json, site-prive).
     Jamais « avant Noël » : la date de fabrication n'est pas sûre (Hugo, 14/12 : envoi annoncé début janvier).
     """
+    if mode == "express":
+        return (prix.get("express") or {}).get("expedition") or ""
     dates = prix.get("dates") or {}
     return dates.get("retrait" if mode == "retrait" else "expedition") or ""
 
@@ -358,6 +381,11 @@ async def creer_session(
         # remise en main propre à Caen, gratuite : pas d'adresse de livraison à demander
         nom = "%s · gratuit" % retrait.get("nom", "Remise en main propre")
         montant, etiquette = 0, "retrait"
+    elif mode == "express":
+        # toujours payante, même au-dessus du seuil de la livraison offerte (Hugo, 16/12)
+        express = prix.get("express") or {}
+        nom = express.get("nom") or "Chronopost express"
+        montant, etiquette = centimes(express["prix"]), "express"
     else:
         offerte = articles >= centimes(liv["offerte_des"])
         nom = liv["mode"] + (" : offerte" if offerte else "")
@@ -461,6 +489,13 @@ async def creer_session(
             (
                 "Commande : %s. %s"
                 % (nom_remise[:1].lower() + nom_remise[1:], phrase_retrait(prix))
+            ).strip()
+        )
+    elif mode == "express":
+        message.append(
+            (
+                "Commande : livraison express. %s"
+                % ((prix.get("express") or {}).get("phrase") or "")
             ).strip()
         )
     elif quand:
@@ -574,13 +609,22 @@ async def paiement(request: web.Request) -> web.Response:
             },
             status=400,
         )
-    if mode == "relais" and relais_chronopost.actif() and relais is None:
+    if mode in ("relais", "express") and relais_chronopost.actif() and relais is None:
         return web.json_response(
             {"erreur": "Choisissez votre point relais.", "relais_manquant": True}, status=400
         )
-    if mode != "relais":
+    if mode not in ("relais", "express"):
         relais = None
     prix = lire_prix()
+    if mode == "express" and not express_ouvert(prix):
+        # date limite passée (ou express retiré de precommande.json) : la page ne la propose plus
+        return web.json_response(
+            {
+                "erreur": "La livraison express n'est plus proposée : choisissez une autre livraison.",
+                "express_ferme": True,
+            },
+            status=400,
+        )
     if mode == "retrait" and not (prix.get("retrait") or {}).get("nom"):
         # remise en main propre retirée de precommande.json : la page ne la propose plus, et une requête faite à
         # la main ne doit pas obtenir une livraison gratuite

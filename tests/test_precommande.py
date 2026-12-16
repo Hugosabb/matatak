@@ -177,6 +177,102 @@ class PanierTestCase(unittest.TestCase):
         self.assertFalse(boutique.signature_valide(corps, signer(corps), ""))
 
 
+EXPRESS = {
+    "nom": "Chronopost express",
+    "prix": 7.9,
+    "expedition": "le mardi 22 décembre",
+    "fin": "2099-12-21T12:00:00+01:00",
+    "fin_texte": "lundi 21 décembre à midi",
+    "phrase": "Expédié le mardi 22 décembre, livré en 24 h en point relais.",
+}
+PRIX_EXPRESS = {**PRIX, "express": EXPRESS}
+PRIX_EXPRESS_FINI = {**PRIX, "express": {**EXPRESS, "fin": "2020-12-21T12:00:00+01:00"}}
+
+
+class ExpressTestCase(AioHTTPTestCase):
+    """Livraison express pour Noël (Hugo, 16/12) : 7,90 €, toujours payante, jusqu'à `express.fin`."""
+
+    async def get_application(self):
+        return make_app(db_client=AsyncMongoMockClient(), simple_cookie_storage=True)
+
+    def setUp(self):
+        super().setUp()
+        sans_relais = mock.patch.object(relais, "actif", lambda: False)
+        sans_relais.start()
+        self.addCleanup(sans_relais.stop)
+
+    async def payer(self, prix, lignes, appels):
+        with (
+            mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": "sk_test_essai"}),
+            mock.patch.object(boutique, "lire_prix", lambda: prix),
+            mock.patch.object(boutique, "stripe", faux_stripe(appels=appels)),
+        ):
+            return await self.client.post(
+                "/precommande/paiement",
+                json={"panier": lignes, "livraison": "express", "cgv": True},
+            )
+
+    def test_ouvert_jusqu_a_la_fin(self):
+        from datetime import datetime, timezone
+
+        prix = {**PRIX, "express": {**EXPRESS, "fin": "2026-12-21T12:00:00+01:00"}}
+        avant = datetime(2026, 12, 21, 10, 59, tzinfo=timezone.utc)
+        apres = datetime(2026, 12, 21, 11, 0, tzinfo=timezone.utc)  # midi à Paris
+        self.assertTrue(boutique.express_ouvert(prix, avant))
+        self.assertIsNone(boutique.express_ouvert(prix, apres))
+        self.assertIsNone(boutique.express_ouvert(PRIX))
+        self.assertIsNone(boutique.express_ouvert({**PRIX, "express": {**EXPRESS, "nom": ""}}))
+        self.assertIsNone(boutique.express_ouvert({**PRIX, "express": {**EXPRESS, "fin": "x"}}))
+
+    async def test_express_payant_meme_au_dessus_du_seuil(self):
+        appels = []
+        rep = await self.payer(PRIX_EXPRESS, [{"cle": "quatre", "n": 1}], appels)
+        self.assertEqual(rep.status, 200)
+        params = appels[-1][2]
+        livraison = params["shipping_options"][0]["shipping_rate_data"]
+        self.assertEqual(livraison["fixed_amount"], {"amount": 790, "currency": "eur"})
+        self.assertEqual(livraison["display_name"], "Chronopost express")
+        self.assertEqual(params["metadata"]["livraison"], "express")
+        # même parcours que le point relais : adresse et relais souhaité chez Stripe
+        self.assertEqual(params["shipping_address_collection"], {"allowed_countries": ["FR"]})
+        self.assertIn(
+            "Commande : livraison express. Expédié le mardi 22 décembre",
+            params["custom_text"]["submit"]["message"],
+        )
+
+    async def test_express_refuse_apres_la_date_limite(self):
+        appels = []
+        rep = await self.payer(PRIX_EXPRESS_FINI, [{"cle": "jeu", "n": 1}], appels)
+        self.assertEqual(rep.status, 400)
+        self.assertTrue((await rep.json())["express_ferme"])
+        self.assertEqual(appels, [])
+        rep = await self.payer(PRIX, [{"cle": "jeu", "n": 1}], appels)
+        self.assertEqual(rep.status, 400)
+
+    async def test_page_avec_et_sans_express(self):
+        with mock.patch.object(boutique, "lire_prix", lambda: PRIX_EXPRESS):
+            page = await (await self.client.get("/precommande")).text()
+        self.assertIn('value="express"', page)
+        self.assertIn("Commandez avant le lundi 21 décembre à midi.", page)
+        self.assertIn('"express": {"prix": 7.9}', page)
+        with mock.patch.object(boutique, "lire_prix", lambda: PRIX_EXPRESS_FINI):
+            page = await (await self.client.get("/precommande")).text()
+        self.assertNotIn('value="express"', page)
+        self.assertIn('"express": null', page)
+
+    def test_confirmation_express(self):
+        session = session_payee(
+            metadata={"panier": "jeu*1", "origine": "precommande", "livraison": "express"}
+        )
+        commande = boutique.commande_depuis_session(session)
+        commande["_id"] = "cs_test_abcdefgh"
+        texte = courriels.confirmation(commande, PRIX_EXPRESS).get_body(preferencelist=("plain",))
+        texte = texte.get_content()
+        self.assertIn("Livraison express. Expédié le mardi 22 décembre", texte)
+        self.assertNotIn("début janvier", texte)
+        self.assertEqual(commandes._ligne(commande)["mode"], "EXPRESS (22/12)")
+
+
 class PrecommandeTestCase(AioHTTPTestCase):
     async def get_application(self):
         return make_app(db_client=AsyncMongoMockClient(), simple_cookie_storage=True)
@@ -1328,8 +1424,12 @@ class RemiseEnMainPropreTestCase(AioHTTPTestCase):
             debut = page.index(balise) + len(balise)
             donnees = json.loads(page[debut : page.index("</script>", debut)])
             self.assertEqual(
-                sorted(donnees), ["extension", "extensions_dispo", "jeu", "livraison", "packs"], url
+                sorted(donnees),
+                ["express", "extension", "extensions_dispo", "jeu", "livraison", "packs"],
+                url,
             )
+            if donnees["express"] is not None:  # express : son prix seulement
+                self.assertEqual(sorted(donnees["express"]), ["prix"])
             self.assertEqual(donnees["livraison"], {"prix": 4.5, "offerte_des": 40.0})
             for secret in ("Karolina", "ESSAI4", "CREA4", "_note"):
                 self.assertNotIn(secret, page, url)
