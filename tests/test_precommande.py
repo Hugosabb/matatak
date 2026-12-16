@@ -22,23 +22,27 @@ from views import commandes
 from pychess_global_app_state_utils import get_app_state
 from server import make_app
 
+PHRASE_REMISE = (
+    "Début janvier, peut-être avant Noël : nous vous écrivons dans les prochains jours pour convenir "
+    "d'un lieu et d'un moment."
+)
 PRIX = {
     "jeu": 20.0,
     "packs": {"jeu_deux": 30.0, "jeu_quatre": 40.0},
     "extension": 7.5,
     "livraison": {"prix": 4.5, "offerte_des": 40.0, "mode": "Chronopost Relais", "zone": "France"},
     "retrait": {
-        "nom": "Le Pion Magique",
-        "adresse": "13 rue de Bras",
-        "code_postal": "14000",
+        "nom": "Remise en main propre à Caen",
         "ville": "Caen",
-        "logo": "",
+        "phrase": PHRASE_REMISE,
     },
+    "contact": {"sms": ""},
+    "carte_sapin": "/static/data/MATATAK-carte-sapin.pdf",
     "dates": {
-        "fabrication": "18 décembre",
-        "expedition": "fin décembre",
-        "retrait": "dès le 23 décembre",
-        "au_plus_tard": "",
+        "fabrication": "en décembre",
+        "expedition": "début janvier 2027",
+        "retrait": "début janvier 2027",
+        "au_plus_tard": "31 janvier 2027",
         "cadeau": "",
     },
     "newsletter": {
@@ -193,7 +197,7 @@ class PrecommandeTestCase(AioHTTPTestCase):
         )
 
     async def payer(self, lignes):
-        return await self.client.post("/precommande/paiement", json={"panier": lignes})
+        return await self.client.post("/precommande/paiement", json={"panier": lignes, "cgv": True})
 
     async def test_page(self):
         rep = await self.client.get("/precommande")
@@ -201,6 +205,7 @@ class PrecommandeTestCase(AioHTTPTestCase):
         texte = await rep.text()
         self.assertIn("20 €", texte)
         self.assertNotIn("Prix de lancement", texte)
+        self.assertIn('class="accepter-cgv"', texte)  # case des CGV avant le paiement
         # de la moins chère à la plus chère (choix d'Hugo, 20/11)
         self.assertLess(texte.index('data-offre="jeu"'), texte.index('data-offre="deux"'))
         self.assertLess(texte.index('data-offre="deux"'), texte.index('data-offre="quatre"'))
@@ -223,7 +228,7 @@ class PrecommandeTestCase(AioHTTPTestCase):
         self.assertEqual((await rep.json())["url"], "https://checkout.stripe.com/c/pay/cs_test_1")
         params = appels[-1][2]
         self.assertEqual(params["mode"], "payment")
-        self.assertTrue(params["allow_promotion_codes"])
+        self.assertNotIn("allow_promotion_codes", params)  # les codes se tapent dans le panier
         self.assertEqual(params["shipping_address_collection"], {"allowed_countries": ["FR"]})
         self.assertEqual(params["line_items"][0], {"quantity": 1, "price": "price_matatak_jeu"})
         deux = params["line_items"][1]["price_data"]
@@ -237,11 +242,11 @@ class PrecommandeTestCase(AioHTTPTestCase):
         self.assertEqual(livraison["fixed_amount"], {"amount": 450, "currency": "eur"})
         self.assertEqual(
             appels[-1][2]["metadata"],
-            {"panier": "jeu*1", "origine": "precommande", "livraison": "relais"},
+            {"panier": "jeu*1", "origine": "precommande", "livraison": "relais", "cgv": "oui"},
         )
         # plus de « livraison avant Noël » : jeux prêts le 18/12 (Hugo, 30/11)
         self.assertIn(
-            "Précommande : expédition fin décembre.",
+            "Précommande : expédition début janvier 2027.",
             appels[-1][2]["custom_text"]["submit"]["message"],
         )
 
@@ -355,31 +360,194 @@ class PrecommandeTestCase(AioHTTPTestCase):
         self.assertEqual((c["statut"], c["paiement"]), ("payee", "paid"))
         self.assertEqual(len(c["evenements"]), 2)
 
-    async def test_retrait_gratuit_sans_adresse(self):
+    def rembourse(self, montant, complet, intention="pi_1", id_="evt_r1"):
+        charge = {
+            "id": "ch_1",
+            "object": "charge",
+            "payment_intent": intention,
+            "amount": 4750,
+            "amount_refunded": montant,
+            "refunded": complet,
+        }
+        return {"id": id_, "type": "charge.refunded", "data": {"object": charge}}
+
+    async def test_remboursement_complet_meme_si_stripe_rejoue_le_paiement(self):
+        """Remboursée dans Stripe : la commande sort de l'expédition, et un « payée » rejoué après ne la remet pas."""
+        payee = {
+            "id": "evt_1",
+            "type": "checkout.session.completed",
+            "data": {"object": session_payee()},
+        }
+        with self.cles():
+            await self.envoyer(payee)
+            self.assertEqual((await self.envoyer(self.rembourse(4750, True))).status, 200)
+            await self.envoyer(payee)
+        c = await get_app_state(self.app).db.commande.find_one({"_id": "cs_test_1"})
+        self.assertEqual((c["statut"], c["rembourse"]), ("remboursee", 4750))
+        self.assertEqual(len(c["evenements"]), 3)
+        self.assertEqual(commandes._ligne(c)["statut_texte"], "remboursée")
+
+    async def test_remboursement_partiel_la_commande_reste_a_expedier(self):
+        payee = {
+            "id": "evt_1",
+            "type": "checkout.session.completed",
+            "data": {"object": session_payee()},
+        }
+        with self.cles():
+            await self.envoyer(payee)
+            await self.envoyer(self.rembourse(372, False))
+        c = await get_app_state(self.app).db.commande.find_one({"_id": "cs_test_1"})
+        self.assertEqual(c["statut"], "payee")
+        self.assertEqual(commandes._ligne(c)["statut_texte"], "payée (remboursé : 3,72 €)")
+
+    async def test_remboursement_d_un_autre_paiement_ignore(self):
+        payee = {
+            "id": "evt_1",
+            "type": "checkout.session.completed",
+            "data": {"object": session_payee()},
+        }
+        with self.cles():
+            await self.envoyer(payee)
+            rep = await self.envoyer(self.rembourse(1000, True, intention="pi_ailleurs"))
+            faux = await self.envoyer(self.rembourse(4750, True), signature="t=1,v1=00")
+        self.assertEqual((rep.status, faux.status), (200, 400))
+        c = await get_app_state(self.app).db.commande.find_one({"_id": "cs_test_1"})
+        self.assertEqual(c["statut"], "payee")
+        self.assertNotIn("rembourse", c)
+
+    async def test_remise_en_main_propre_gratuite_sans_adresse(self):
+        """Remise en main propre à Caen (Hugo, 14/12), à la place du retrait au Pion Magique (mode « retrait »)."""
         appels = []
         with self.cles(), mock.patch.object(boutique, "stripe", faux_stripe(appels=appels)):
             rep = await self.client.post(
                 "/precommande/paiement",
-                json={"panier": [{"cle": "jeu", "n": 1}], "livraison": "retrait"},
+                json={"panier": [{"cle": "jeu", "n": 1}], "livraison": "retrait", "cgv": True},
             )
         self.assertEqual(rep.status, 200)
         params = appels[-1][2]
         livraison = params["shipping_options"][0]["shipping_rate_data"]
         self.assertEqual(livraison["fixed_amount"]["amount"], 0)  # même sous le seuil
-        self.assertIn("Le Pion Magique", livraison["display_name"])
+        self.assertEqual(livraison["display_name"], "Remise en main propre à Caen · gratuit")
         self.assertNotIn("shipping_address_collection", params)
         self.assertEqual(params["metadata"]["livraison"], "retrait")
         self.assertTrue(params["name_collection"]["individual"]["enabled"])
-        self.assertIn(
-            "votre jeu vous attendra à la boutique Le Pion Magique dès le 23 décembre.",
-            params["custom_text"]["submit"]["message"],
+        message = params["custom_text"]["submit"]["message"]
+        self.assertEqual(message, "Précommande : remise en main propre à Caen. " + PHRASE_REMISE)
+        self.assertNotIn("Pion Magique", json.dumps(params, ensure_ascii=False))
+
+    async def test_question_avant_noel_pour_la_remise_en_main_propre_seulement(self):
+        """Liste déroulante de Stripe « Vous l'aimeriez avant Noël ? » : remise en main propre seulement."""
+        appels = []
+        with self.cles(), mock.patch.object(boutique, "stripe", faux_stripe(appels=appels)):
+            await self.client.post(
+                "/precommande/paiement",
+                json={"panier": [{"cle": "jeu", "n": 1}], "livraison": "retrait", "cgv": True},
+            )
+            remise = appels[-1][2]
+            await self.payer([{"cle": "jeu", "n": 1}])  # point relais
+            relais_ = appels[-1][2]
+        (champ,) = remise["custom_fields"]
+        self.assertEqual(
+            (champ["key"], champ["type"], champ["optional"]), ("noel", "dropdown", False)
         )
+        self.assertEqual(champ["label"]["custom"], "Vous l'aimeriez avant Noël ?")
+        self.assertEqual(
+            champ["dropdown"]["options"],
+            [
+                {"label": "Oui, si possible", "value": "oui"},
+                {"label": "Pas pressé", "value": "non"},
+            ],
+        )
+        # limites de Stripe : 3 champs au plus, clé et valeurs alphanumériques
+        self.assertTrue(champ["key"].isalnum())
+        self.assertTrue(all(o["value"].isalnum() for o in champ["dropdown"]["options"]))
+        self.assertEqual([c["key"] for c in relais_["custom_fields"]], ["relais"])
+        # aplati pour l'API de Stripe
+        self.assertIn(
+            ("custom_fields[0][dropdown][options][1][label]", "Pas pressé"),
+            boutique.aplatir({"custom_fields": remise["custom_fields"]}),
+        )
+
+    async def test_reponse_avant_noel_gardee_et_visible_par_hugo(self):
+        """La réponse du client arrive par le webhook ; elle se voit dans /precommande/commandes et l'export CSV."""
+        session = session_payee(
+            metadata={"panier": "jeu*1", "origine": "precommande", "livraison": "retrait"},
+            collected_information=None,
+            customer_details={"email": "c@example.org", "individual_name": "C D", "phone": None},
+            custom_fields=[
+                {
+                    "key": "noel",
+                    "type": "dropdown",
+                    "dropdown": {"value": "oui", "options": []},
+                    "text": None,
+                }
+            ],
+        )
+        evenement = {
+            "id": "evt_1",
+            "type": "checkout.session.completed",
+            "data": {"object": session},
+        }
+
+        async def admin(_request):
+            return None, {}
+
+        with self.cles(), mock.patch.object(commandes, "_admin", admin):
+            self.assertEqual((await self.envoyer(evenement)).status, 200)
+            csv = await (await self.client.get("/precommande/commandes.csv")).text()
+        c = await get_app_state(self.app).db.commande.find_one({"_id": "cs_test_1"})
+        self.assertEqual((c["mode_livraison"], c["avant_noel"]), ("retrait", "oui"))
+        ligne = commandes._ligne(c)
+        self.assertEqual(
+            (ligne["mode"], ligne["avant_noel"]), ("Remise en main propre", "Oui, si possible")
+        )
+        entete, donnees = csv.splitlines()[:2]
+        self.assertIn(";Livraison;Avant Noël;", entete)
+        self.assertIn(";Remise en main propre;Oui, si possible;", donnees)
+        # « Pas pressé », réponse inconnue, point relais
+        for champs, attendu in (
+            ([{"key": "noel", "dropdown": {"value": "non"}}], "non"),
+            ([{"key": "noel", "dropdown": {"value": "demain"}}], ""),
+            ([{"key": "relais", "text": {"value": "Tabac"}}], ""),
+            (None, ""),
+        ):
+            self.assertEqual(
+                boutique.commande_depuis_session(session_payee(custom_fields=champs))["avant_noel"],
+                attendu,
+            )
+        self.assertEqual(
+            commandes._ligne({"_id": "x", "avant_noel": "non"})["avant_noel"], "Pas pressé"
+        )
+        # page des commandes (ouverte ici à un invité) : la réponse sous le mode de livraison
+        with mock.patch.object(commandes, "_admin", commandes.get_user_context):
+            page = await (await self.client.get("/precommande/commandes")).text()
+        self.assertIn("Avant Noël&nbsp;? Oui, si possible", page)
+        self.assertIn('<option value="main_propre">', page)
+
+    async def test_pas_de_retrait_si_la_boutique_est_retiree(self):
+        """Sans « retrait » dans precommande.json, ni choix sur la page ni livraison gratuite par le serveur."""
+        sans = {k: v for k, v in PRIX.items() if k != "retrait"}
+        appels = []
+        with (
+            self.cles(),
+            mock.patch.object(boutique, "lire_prix", lambda: sans),
+            mock.patch.object(boutique, "stripe", faux_stripe(appels=appels)),
+        ):
+            rep = await self.client.post(
+                "/precommande/paiement",
+                json={"panier": [{"cle": "jeu", "n": 1}], "livraison": "retrait", "cgv": True},
+            )
+            page = await (await self.client.get("/precommande")).text()
+        self.assertEqual(rep.status, 400)
+        self.assertEqual(appels, [])
+        self.assertNotIn('value="retrait"', page)
+        self.assertNotIn("main propre", page)
 
     async def test_mode_de_livraison_inconnu(self):
         with self.cles(), mock.patch.object(boutique, "stripe", faux_stripe()):
             rep = await self.client.post(
                 "/precommande/paiement",
-                json={"panier": [{"cle": "jeu", "n": 1}], "livraison": "drone"},
+                json={"panier": [{"cle": "jeu", "n": 1}], "livraison": "drone", "cgv": True},
             )
         self.assertEqual(rep.status, 400)
 
@@ -391,6 +559,65 @@ class PrecommandeTestCase(AioHTTPTestCase):
         for moyen in ("klarna", "amazon_pay", "bancontact", "mb_way", "eps", "satispay"):
             self.assertIn(moyen, exclus)
         self.assertNotIn("card", exclus)
+
+    async def test_cgv_obligatoires(self):
+        """Case « J'accepte les CGV » du panier (CGV, art. 2 et 6) : sans elle, pas de page de paiement."""
+        appels = []
+        with self.cles(), mock.patch.object(boutique, "stripe", faux_stripe(appels=appels)):
+            for corps in (
+                {"panier": [{"cle": "jeu", "n": 1}]},
+                {"panier": [{"cle": "jeu", "n": 1}], "cgv": False},
+                {"panier": [{"cle": "jeu", "n": 1}], "cgv": "oui"},  # seul le vrai booléen compte
+            ):
+                rep = await self.client.post("/precommande/paiement", json=corps)
+                self.assertEqual(rep.status, 400)
+                self.assertTrue((await rep.json())["cgv_manquantes"])
+        self.assertEqual(appels, [])  # Stripe n'a pas été appelé
+
+    async def test_sans_recherche_des_relais_le_client_peut_indiquer_son_relais(self):
+        """Pas de compte Chronopost : Stripe demande l'adresse, et un champ facultatif pour le relais souhaité."""
+        appels = []
+        with self.cles(), mock.patch.object(boutique, "stripe", faux_stripe(appels=appels)):
+            await self.payer([{"cle": "jeu", "n": 1}])
+        params = appels[-1][2]
+        self.assertEqual(params["shipping_address_collection"], {"allowed_countries": ["FR"]})
+        (champ,) = params["custom_fields"]
+        self.assertEqual((champ["key"], champ["type"], champ["optional"]), ("relais", "text", True))
+        self.assertLessEqual(len(champ["label"]["custom"]), 50)  # limite de Stripe
+        self.assertIn("le plus proche", params["custom_text"]["shipping_address"]["message"])
+        self.assertIn("Précommande : expédition", params["custom_text"]["submit"]["message"])
+        # remise en main propre : ni adresse ni champ de relais (seulement la question « avant Noël »)
+        with self.cles(), mock.patch.object(boutique, "stripe", faux_stripe(appels=appels)):
+            await self.client.post(
+                "/precommande/paiement",
+                json={"panier": [{"cle": "jeu", "n": 1}], "livraison": "retrait", "cgv": True},
+            )
+        self.assertEqual([c["key"] for c in appels[-1][2]["custom_fields"]], ["noel"])
+        self.assertNotIn("shipping_address", appels[-1][2].get("custom_text", {}))
+
+    def test_relais_souhaite_et_cgv_gardes_dans_la_commande(self):
+        s = session_payee(
+            metadata={"panier": "jeu*1", "origine": "precommande", "cgv": "oui"},
+            custom_fields=[
+                {"key": "relais", "type": "text", "text": {"value": " Tabac de la Gare, Bayeux "}}
+            ],
+        )
+        c = boutique.commande_depuis_session(s)
+        self.assertEqual(c["relais_souhaite"], "Tabac de la Gare, Bayeux")
+        self.assertTrue(c["cgv"])
+        sans = boutique.commande_depuis_session(session_payee())
+        self.assertEqual(sans["relais_souhaite"], "")
+        self.assertFalse(sans["cgv"])
+        # page des commandes : le relais souhaité, à côté de l'adresse
+        c["_id"] = "cs_test_1"
+        self.assertEqual(commandes._ligne(c)["relais"], "Souhaité : Tabac de la Gare, Bayeux")
+        # e-mail de confirmation : le relais demandé, ou le plus proche de l'adresse
+        texte = courriels._livraison(c, PRIX)
+        self.assertIn("au relais que vous avez demandé : Tabac de la Gare, Bayeux", texte)
+        self.assertIn(
+            "au relais le plus proche de votre adresse (1 rue, 14000 Caen)",
+            courriels._livraison(sans, PRIX),
+        )
 
 
 class OffreLancementTestCase(AioHTTPTestCase):
@@ -457,6 +684,7 @@ class OffreLancementTestCase(AioHTTPTestCase):
                 "/precommande/paiement",
                 json={
                     "panier": [{"cle": "jeu", "n": 3}, {"cle": "quatre", "n": 1}],
+                    "cgv": True,
                     "code": "essai4",
                 },
             )
@@ -490,21 +718,22 @@ class OffreLancementTestCase(AioHTTPTestCase):
         cles = mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": "sk_test_essai"})
         with cles, mock.patch.object(boutique, "stripe", faux_stripe(appels=appels)):
             rep = await self.client.post(
-                "/precommande/paiement", json={"panier": [{"cle": "jeu", "n": 1}], "code": "FAUX"}
+                "/precommande/paiement",
+                json={"panier": [{"cle": "jeu", "n": 1}], "code": "FAUX", "cgv": True},
             )
         self.assertEqual(rep.status, 400)
         self.assertTrue((await rep.json())["code_refuse"])
         self.assertEqual(appels, [])
 
-    async def test_sans_code_le_champ_stripe_reste(self):
+    async def test_sans_code_pas_de_champ_code_chez_stripe(self):
         appels = []
         cles = mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": "sk_test_essai"})
         with cles, mock.patch.object(boutique, "stripe", faux_stripe(appels=appels)):
             await self.client.post(
-                "/precommande/paiement", json={"panier": [{"cle": "jeu", "n": 1}]}
+                "/precommande/paiement", json={"panier": [{"cle": "jeu", "n": 1}], "cgv": True}
             )
         params = appels[-1][2]
-        self.assertTrue(params["allow_promotion_codes"])
+        self.assertNotIn("allow_promotion_codes", params)
         self.assertEqual(params["line_items"][0], {"quantity": 1, "price": "price_matatak_jeu"})
 
 
@@ -585,12 +814,14 @@ class ExtensionsPlusTardTestCase(AioHTTPTestCase):
                 [{"cle": "quatre", "n": 1}],
                 [{"cle": "jeu", "n": 1}, {"cle": "ext:ete", "n": 1}],
             ):
-                rep = await self.client.post("/precommande/paiement", json={"panier": lignes})
+                rep = await self.client.post(
+                    "/precommande/paiement", json={"panier": lignes, "cgv": True}
+                )
                 self.assertEqual(rep.status, 400, lignes)
                 self.assertTrue((await rep.json())["pas_dispo"])
             self.assertEqual(appels, [])  # rien demandé à Stripe
             rep = await self.client.post(
-                "/precommande/paiement", json={"panier": [{"cle": "jeu", "n": 2}]}
+                "/precommande/paiement", json={"panier": [{"cle": "jeu", "n": 2}], "cgv": True}
             )
         self.assertEqual(rep.status, 200)
 
@@ -631,13 +862,13 @@ class RelaisChoisiTestCase(AioHTTPTestCase):
         cles = mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": "sk_test_essai"})
         with cles, mock.patch.object(boutique, "stripe", faux_stripe(appels=appels)):
             rep = await self.client.post(
-                "/precommande/paiement", json={"panier": [{"cle": "jeu", "n": 1}]}
+                "/precommande/paiement", json={"panier": [{"cle": "jeu", "n": 1}], "cgv": True}
             )
             self.assertEqual(rep.status, 400)
             self.assertTrue((await rep.json())["relais_manquant"])
             rep = await self.client.post(
                 "/precommande/paiement",
-                json={"panier": [{"cle": "jeu", "n": 1}], "relais": self.RELAIS},
+                json={"panier": [{"cle": "jeu", "n": 1}], "relais": self.RELAIS, "cgv": True},
             )
         self.assertEqual(rep.status, 200)
         params = appels[-1][2]
@@ -719,8 +950,9 @@ class CourrielsTestCase(AioHTTPTestCase):
         self.assertIn("1 × MATATAK, le jeu + les 4 extensions", texte)
         self.assertIn("Total payé : 47,50 €", texte)
         self.assertIn("14 jours", texte)
-        self.assertIn("Expédition prévue : fin décembre.", texte)
-        self.assertNotIn("Noël", texte)
+        self.assertIn("Expédition prévue : début janvier 2027.", texte)
+        self.assertNotIn("Noël", texte)  # point relais : pas de phrase sur Noël
+        self.assertNotIn("SMS", texte)
 
     def test_confirmation_avec_les_cgv(self):
         with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False) as f:
@@ -873,3 +1105,183 @@ class OuvertureTestCase(AioHTTPTestCase):
         page = await (await self.client.get("/precommande")).text()
         self.assertNotIn('content="noindex"', page)
         self.assertNotIn("Mode test", page)
+
+
+class RemiseEnMainPropreTestCase(AioHTTPTestCase):
+    """Nuit du 15/12/2026 (Hugo, 14/12) : remise en main propre à Caen à la place du retrait au Pion Magique, SMS
+    « Un cadeau pour Noël ? » (rien tant que le numéro est vide), carte à imprimer sous le sapin pour tous, et
+    aucune page qui promette le jeu avant Noël ni ne cite le 18 décembre."""
+
+    async def get_application(self):
+        return make_app(db_client=AsyncMongoMockClient(), simple_cookie_storage=True)
+
+    def reglages(self, **autres):
+        p = mock.patch.object(boutique, "lire_prix", lambda: dict(PRIX, **autres))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def commande(self, mode="retrait"):
+        c = boutique.commande_depuis_session(
+            session_payee(metadata={"panier": "jeu*1", "origine": "precommande", "livraison": mode})
+        )
+        c["_id"] = "cs_test_abcdefgh"
+        return c
+
+    @staticmethod
+    def corps(msg):
+        texte = msg.get_body(preferencelist=("plain",)).get_content()
+        html = msg.get_body(preferencelist=("html",)).get_content()
+        return texte, html
+
+    def test_e_mail_de_la_remise_en_main_propre(self):
+        prix = dict(PRIX, contact={"sms": "07 12 34 56 78"})
+        texte, html = self.corps(courriels.confirmation(self.commande(), prix))
+        self.assertIn("Remise en main propre à Caen, gratuite.", texte)
+        self.assertIn(PHRASE_REMISE, texte)
+        self.assertIn("Un cadeau pour Noël ? Écrivez-nous par SMS au 07 12 34 56 78.", texte)
+        for absent in ("Pion Magique", "boutique", "rue de Bras", "Retrait"):
+            self.assertNotIn(absent, texte)
+        # sans numéro : pas de phrase sur les SMS
+        texte, _html = self.corps(courriels.confirmation(self.commande(), PRIX))
+        self.assertNotIn("SMS", texte)
+        # point relais : jamais la phrase sur Noël
+        texte, _html = self.corps(courriels.confirmation(self.commande("relais"), prix))
+        self.assertNotIn("SMS", texte)
+
+    def test_carte_du_sapin_dans_l_e_mail_pour_tous(self):
+        for mode in ("relais", "retrait"):
+            with mock.patch.object(courriels, "URI", "https://matatak.org"):
+                texte, html = self.corps(courriels.confirmation(self.commande(mode), PRIX))
+            adresse = "https://matatak.org/static/data/MATATAK-carte-sapin.pdf"
+            self.assertIn("Imprimez la carte à glisser sous le sapin : " + adresse, texte)
+            self.assertIn(
+                '<a href="%s">Imprimez la carte à glisser sous le sapin</a>' % adresse, html
+            )
+        texte, html = self.corps(
+            courriels.confirmation(self.commande(), dict(PRIX, carte_sapin=""))
+        )
+        self.assertNotIn("sapin", texte + html)
+
+    def test_etape_main_propre_avec_le_lieu_et_le_moment(self):
+        self.assertNotIn("boutique", courriels.ETAPES)
+        msg = courriels.nouvelle(
+            self.commande(),
+            "main_propre",
+            PRIX,
+            texte="Rendez-vous samedi, de 14 h à 17 h, à la gare.",
+        )
+        texte, _html = self.corps(msg)
+        self.assertEqual(msg["Subject"], "Remise en main propre de votre MATATAK")
+        self.assertIn("Rendez-vous samedi, de 14 h à 17 h, à la gare. Présentez-vous", texte)
+        self.assertIn("ABCDEFGH", texte)
+
+    async def test_etape_main_propre_refusee_sans_message(self):
+        async def admin(_request):
+            return None, {}
+
+        with mock.patch.object(commandes, "_admin", admin):
+            for corps in (
+                {"ids": ["cs_test_1"], "etape": "main_propre"},
+                {"ids": ["cs_test_1"], "etape": "main_propre", "texte": "  "},
+                {"ids": ["cs_test_1"], "etape": "boutique"},  # ancienne étape du Pion Magique
+            ):
+                rep = await self.client.post("/precommande/commandes/nouvelle", json=corps)
+                self.assertEqual(rep.status, 400, corps)
+
+    async def test_page_de_precommande(self):
+        self.reglages()
+        page = await (await self.client.get("/precommande")).text()
+        self.assertIn("<b>Remise en main propre à Caen</b>", page)
+        self.assertIn("<small>Début janvier, peut-être avant Noël", page)
+        self.assertIn('data-retrait="Remise en main propre à Caen"', page)
+        self.assertIn("ou remise en main propre à Caen", page)
+        self.assertIn("Les jeux sortent de fabrication en décembre.", page)
+        for absent in ("Pion Magique", "logo-boutique", "rue de Bras", "Retrait", "SMS"):
+            self.assertNotIn(absent, page)
+
+    async def test_sms_seulement_avec_un_numero(self):
+        self.reglages(contact={"sms": "07 12 34 56 78"})
+        page = await (await self.client.get("/precommande")).text()
+        self.assertIn(
+            'Un cadeau pour Noël&nbsp;? Écrivez-nous par SMS au <a href="sms:0712345678">07 12 34 56 78</a>.',
+            page,
+        )
+
+    async def test_page_merci(self):
+        self.reglages(contact={"sms": "07 12 34 56 78"})
+        db = get_app_state(self.app).db
+        await db.commande.insert_one({**self.commande(), "_id": "cs_test_r", "statut": "payee"})
+        await db.commande.insert_one(
+            {**self.commande("relais"), "_id": "cs_test_p", "statut": "payee"}
+        )
+        remise = await (await self.client.get("/precommande/merci?session_id=cs_test_r")).text()
+        relais_ = await (await self.client.get("/precommande/merci?session_id=cs_test_p")).text()
+        carte = (
+            '<a href="/static/data/MATATAK-carte-sapin.pdf" target="_blank" rel="noopener">'
+            "Imprimez la carte à glisser sous le sapin</a>"
+        )
+        self.assertIn(
+            "<b>Remise en main propre à Caen</b>, gratuite. " + PHRASE_REMISE.replace("'", "&#39;"),
+            remise,
+        )
+        self.assertIn('href="sms:0712345678"', remise)
+        self.assertIn(carte, remise)
+        self.assertIn("Expédition début janvier 2027 en point relais", relais_)
+        self.assertNotIn("SMS", relais_)
+        self.assertIn(carte, relais_)  # la carte pour tous les acheteurs
+
+    async def test_pas_de_carte_sans_lien(self):
+        self.reglages(carte_sapin="")
+        await get_app_state(self.app).db.commande.insert_one(
+            {**self.commande(), "_id": "cs_test_r", "statut": "payee"}
+        )
+        page = await (await self.client.get("/precommande/merci?session_id=cs_test_r")).text()
+        self.assertNotIn("sapin", page)
+
+    async def test_aucune_promesse_avant_noel_ni_18_decembre(self):
+        """Les jeux ne sont pas sûrs d'arriver avant Noël (Hugo, 14/12) : envoi annoncé début janvier."""
+        # le vrai fichier des prix (dépôt privé), s'il a été copié dans static/data ; sinon celui des tests
+        vrai = boutique.FICHIER_PRIX
+        prix = json.loads(vrai.read_text(encoding="utf-8")) if vrai.exists() else PRIX
+        self.reglages(**prix)
+        await get_app_state(self.app).db.commande.insert_one(
+            {**self.commande(), "_id": "cs_test_r", "statut": "payee"}
+        )
+        pages = [
+            await (await self.client.get(url)).text()
+            for url in (
+                "/precommande",
+                "/precommande/simple",
+                "/precommande/merci?session_id=cs_test_r",
+            )
+        ]
+        courriel = "\n".join(self.corps(courriels.confirmation(self.commande(), prix)))
+        for texte in pages + [courriel]:
+            for interdit in (
+                "18 décembre",
+                "18/12",
+                "le décembre",
+                "livraison avant Noël",
+                "livré avant Noël",
+                "pour Noël garanti",
+                "Pion Magique",
+            ):
+                self.assertNotIn(interdit, texte)
+            # « avant Noël » seulement dans « peut-être avant Noël » et la question du SMS
+            reste = texte.replace("peut-être avant Noël", "").replace("Un cadeau pour Noël", "")
+            self.assertNotIn("avant Noël", reste)
+
+    async def test_ni_notes_internes_ni_codes_dans_la_page(self):
+        """Le script du panier ne reçoit que les prix : ni les notes de precommande.json, ni les codes promo."""
+        self.reglages(_note="Karolina en arrêt, 18/12 non confirmé")
+        for url in ("/precommande", "/precommande/simple"):
+            page = await (await self.client.get(url)).text()
+            balise = '<script id="pc-prix" type="application/json">'
+            debut = page.index(balise) + len(balise)
+            donnees = json.loads(page[debut : page.index("</script>", debut)])
+            self.assertEqual(
+                sorted(donnees), ["extension", "extensions_dispo", "jeu", "livraison", "packs"], url
+            )
+            self.assertEqual(donnees["livraison"], {"prix": 4.5, "offerte_des": 40.0})
+            for secret in ("Karolina", "ESSAI4", "CREA4", "_note"):
+                self.assertNotIn(secret, page, url)

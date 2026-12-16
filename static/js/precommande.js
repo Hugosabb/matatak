@@ -290,8 +290,21 @@
     // paiement : le serveur crée la session Stripe Checkout et renvoie son adresse
     const payer = document.querySelector('.payer');
     const erreur = document.querySelector('.carte-panier .erreur');
+    // case des CGV, obligatoire avant le paiement (le serveur la revérifie)
+    const caseCgv = document.querySelector('.carte-panier .accepter-cgv input');
+    const demanderCgv = (texte) => {
+        erreur.textContent = texte || 'Cochez la case pour accepter les conditions générales de vente.';
+        erreur.hidden = false;
+        caseCgv.closest('.accepter-cgv').classList.add('a-cocher');
+        caseCgv.focus();
+    };
+    caseCgv.addEventListener('change', () => {
+        caseCgv.closest('.accepter-cgv').classList.remove('a-cocher');
+        if (caseCgv.checked) erreur.hidden = true;
+    });
     payer.addEventListener('click', async () => {
         erreur.hidden = true;
+        if (!caseCgv.checked) { demanderCgv(); return; }
         payer.disabled = true;
         const texte = payer.textContent;
         payer.textContent = 'Un instant…';
@@ -299,7 +312,7 @@
             const rep = await fetch('/precommande/paiement', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ panier: [...panier].map(([cle, n]) => ({ cle, n })), livraison: mode, code: applique ? applique.code : '', relais: mode === 'relais' ? relais : null }),
+                body: JSON.stringify({ panier: [...panier].map(([cle, n]) => ({ cle, n })), livraison: mode, code: applique ? applique.code : '', relais: mode === 'relais' ? relais : null, cgv: caseCgv.checked }),
             });
             const donnees = await rep.json().catch(() => ({}));
             if (rep.ok && donnees.url) {
@@ -320,7 +333,9 @@
                 try { sessionStorage.removeItem(MEMOIRE_APPLIQUE); } catch (e) { /* rien */ }
                 afficher();
             }
-            if (rep.status === 503) {
+            if (donnees.cgv_manquantes) {
+                demanderCgv(donnees.erreur);
+            } else if (rep.status === 503) {
                 const d = document.getElementById('pc-dialogue');
                 d.querySelector('p').textContent = donnees.erreur || "Le paiement n'est pas encore ouvert.";
                 d.showModal();

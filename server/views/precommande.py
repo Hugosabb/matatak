@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import aiohttp_jinja2
@@ -73,6 +74,34 @@ def euros(montant):
     return ("%.2f €" % montant).replace(".", ",")
 
 
+def prix_pour_la_page(prix: dict) -> str:
+    """Ce que le script du panier lit (precommande.js, precommande-simple.js) : les prix et la livraison, rien d'autre.
+
+    precommande.json contient aussi des notes internes (santé d'une fournisseuse, dates non confirmées) et les codes
+    promo (ceux de la newsletter, donnés contre l'e-mail, et ceux des créateurs) : ils n'ont pas à être dans la page.
+    """
+    liv = prix.get("livraison") or {}
+    return json.dumps(
+        {
+            "jeu": prix.get("jeu"),
+            "packs": prix.get("packs"),
+            "extension": prix.get("extension"),
+            "extensions_dispo": prix.get("extensions_dispo", True),
+            "livraison": {"prix": liv.get("prix"), "offerte_des": liv.get("offerte_des")},
+        }
+    )
+
+
+def _contact(prix: dict) -> dict:
+    """Numéro pour les SMS (rien d'affiché s'il est vide) et carte du sapin à imprimer (pas de lien si vide)."""
+    sms = boutique.numero_sms(prix)
+    return {
+        "sms": sms,
+        "sms_lien": "sms:" + re.sub(r"[^0-9+]", "", sms) if sms else "",
+        "carte_sapin": prix.get("carte_sapin") or "",
+    }
+
+
 def _prix():
     # Prix et conditions : fichier privé (dépôt site-prive, copié par outils/assets-depuis-jeu.sh), pas dans ce dépôt
     try:
@@ -104,7 +133,7 @@ async def precommande(request):
         "lang": LOCALE.get(),
         "title": "Précommander MATATAK",
         "prix": prix,
-        "prix_json": json.dumps(prix),
+        "prix_json": prix_pour_la_page(prix),
         "offres": offres,
         "saisons": SAISONS,
         "extensions": _extensions(),
@@ -116,6 +145,7 @@ async def precommande(request):
         "consentement": boutique.CONSENTEMENT,
         "consentement_prevenir": boutique.CONSENTEMENT_PREVENIR,
         "annule": "annule" in request.query,
+        **_contact(prix),
     }
 
 
@@ -127,9 +157,10 @@ async def simple(request):
         "lang": LOCALE.get(),
         "title": "Précommander MATATAK",
         "prix": prix,
-        "prix_json": json.dumps(prix),
+        "prix_json": prix_pour_la_page(prix),
         "euros": euros,
         "relais_actif": relais.actif(),
+        **_contact(prix),
     }
 
 
@@ -160,4 +191,5 @@ async def merci(request):
         "commande": commande,
         "lignes": lignes,
         "euros": euros,
+        **_contact(prix),
     }

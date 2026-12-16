@@ -42,13 +42,38 @@ API = "https://api.stripe.com/v1"
 ICONE = "https://matatak.org/static/favicon/android-icon-512x512.png"
 BOITE = "https://matatak.org/static/images/background/precommande/boite.jpg"  # JPG : Stripe ignore le WebP du site
 MODES_LIVRAISON = ("relais", "retrait")
+# Sans recherche des relais (pas de compte Chronopost) : Stripe demande l'adresse et un champ facultatif pour le
+# relais souhaité ; sinon nous expédions au relais le plus proche de l'adresse (CGV, art. 8). 50 caractères au plus.
+LIBELLE_RELAIS_SOUHAITE = "Point relais Chronopost souhaité (facultatif)"
+MESSAGE_ADRESSE_RELAIS = (
+    "Nous expédions votre jeu au point relais Chronopost le plus proche de cette adresse. "
+    "Vous en préférez un autre (près de votre travail, par exemple) ? Indiquez-le plus bas."
+)
+# Remise en main propre à Caen (mode interne « retrait ») : le client dit s'il l'aimerait avant Noël, sans promesse et
+# sans que cela l'empêche de commander (Hugo, 14/12) ; liste déroulante de Stripe, réponse gardée dans `avant_noel`
+LIBELLE_AVANT_NOEL = "Vous l'aimeriez avant Noël ?"
+AVANT_NOEL = {"oui": "Oui, si possible", "non": "Pas pressé"}
+
+
+def phrase_retrait(prix: dict) -> str:
+    """Quand et comment a lieu la remise en main propre (`retrait.phrase` de precommande.json), sinon la date."""
+    retrait = prix.get("retrait") or {}
+    if retrait.get("phrase"):
+        return retrait["phrase"].strip()
+    quand = (prix.get("dates") or {}).get("retrait") or ""
+    return ("Remise prévue %s." % quand) if quand else ""
+
+
+def numero_sms(prix: dict) -> str:
+    """Le numéro pour les SMS (`contact.sms` de precommande.json, tel qu'il s'affiche), "" s'il n'y en a pas."""
+    return str((prix.get("contact") or {}).get("sms") or "").strip()
 
 
 def date_prevue(prix: dict, mode: str) -> str:
-    """Quand le client aura son jeu, tel qu'on l'écrit après « expédition » ou « retrait » (« fin décembre »).
+    """Quand le client aura son jeu, tel qu'on l'écrit après « expédition » ou « remise » (« début janvier 2027 »).
 
-    Point relais : `dates.expedition` ; retrait en boutique : `dates.retrait` (precommande.json, site-prive).
-    Jamais « avant Noël » par défaut : les jeux sortent de fabrication le 18/12 (Hugo, 30/11).
+    Point relais : `dates.expedition` ; remise en main propre : `dates.retrait` (precommande.json, site-prive).
+    Jamais « avant Noël » : la date de fabrication n'est pas sûre (Hugo, 14/12 : envoi annoncé début janvier).
     """
     dates = prix.get("dates") or {}
     return dates.get("retrait" if mode == "retrait" else "expedition") or ""
@@ -69,6 +94,9 @@ EVENEMENTS = (
     "checkout.session.async_payment_succeeded",
     "checkout.session.async_payment_failed",
 )
+# remboursement fait dans le tableau de bord Stripe : la commande passe « remboursée » (complet) ou garde la somme rendue,
+# pour ne pas expédier un jeu déjà remboursé (le webhook de la prod doit aussi recevoir cet événement)
+REMBOURSEMENT = "charge.refunded"
 
 
 def cle_stripe() -> str:
@@ -311,11 +339,8 @@ async def creer_session(
     liv = prix["livraison"]
     retrait = prix.get("retrait") or {}
     if mode == "retrait":
-        # retrait gratuit en boutique : pas d'adresse de livraison à demander
-        nom = "Retrait gratuit à la boutique %s, %s" % (
-            retrait.get("nom", "boutique"),
-            retrait.get("ville", ""),
-        )
+        # remise en main propre à Caen, gratuite : pas d'adresse de livraison à demander
+        nom = "%s · gratuit" % retrait.get("nom", "Remise en main propre")
         montant, etiquette = 0, "retrait"
     else:
         offerte = articles >= centimes(liv["offerte_des"])
@@ -338,10 +363,11 @@ async def creer_session(
         "locale": "fr",
         "line_items": lignes,
         "shipping_options": [livraison],
-        # Chronopost prévient le client par SMS ; la boutique l'appelle quand le jeu est arrivé
+        # Chronopost prévient le client par SMS ; pour la remise en main propre, nous pouvons l'appeler
         "phone_number_collection": {"enabled": True},
         "excluded_payment_method_types": list(MOYENS_EXCLUS),
-        "allow_promotion_codes": True,  # autres codes (essais, partenaires) : chez Stripe
+        # pas de champ « code promotionnel » chez Stripe (11/12) : tous les codes (newsletter, créateurs) sont dans
+        # precommande.json et se tapent dans le panier ; un NOEL… tapé chez Stripe y serait refusé
         # page de paiement aux couleurs du site (le logo doit être en ligne : Stripe le télécharge)
         "branding_settings": {
             "display_name": "MATATAK",
@@ -353,7 +379,8 @@ async def creer_session(
         },
         "success_url": retour + "/precommande/merci?session_id={CHECKOUT_SESSION_ID}",
         "cancel_url": retour + "/precommande?annule=1#panier",
-        "metadata": {"panier": texte, "origine": "precommande", "livraison": mode},
+        # « cgv » : la case des CGV a été cochée dans le panier (le serveur refuse le paiement sinon)
+        "metadata": {"panier": texte, "origine": "precommande", "livraison": mode, "cgv": "oui"},
         "payment_intent_data": {
             "description": "Précommande MATATAK",
             "metadata": {"panier": texte},
@@ -361,8 +388,19 @@ async def creer_session(
     }
     message = []
     if mode == "retrait":
-        # nom du client pour le retrait (sans adresse de livraison, Stripe ne le demanderait pas)
+        # nom du client pour la remise (sans adresse de livraison, Stripe ne le demanderait pas)
         params["name_collection"] = {"individual": {"enabled": True}}
+        # « Vous l'aimeriez avant Noël ? » : une réponse obligatoire, « Pas pressé » ne coûte qu'un clic ; valeurs
+        # alphanumériques (limite de Stripe), libellés montrés au client
+        params["custom_fields"] = [
+            {
+                "key": "noel",
+                "label": {"type": "custom", "custom": LIBELLE_AVANT_NOEL},
+                "type": "dropdown",
+                "optional": False,
+                "dropdown": {"options": [{"label": t, "value": v} for v, t in AVANT_NOEL.items()]},
+            }
+        ]
     elif relais:
         # point relais choisi sur notre page (Hugo, 24/11) : Stripe ne demande que le nom, pas d'adresse
         params["name_collection"] = {"individual": {"enabled": True}}
@@ -374,10 +412,20 @@ async def creer_session(
             % (relais["nom"], relais["adresse"], relais["code_postal"], relais["ville"])
         )
     else:
+        # pas de recherche des relais (pas de compte Chronopost) : Stripe demande l'adresse, nous expédions au
+        # relais le plus proche, ou à celui que le client indique (CGV, art. 8)
         params["shipping_address_collection"] = {"allowed_countries": ["FR"]}
+        params["custom_fields"] = [
+            {
+                "key": "relais",
+                "label": {"type": "custom", "custom": LIBELLE_RELAIS_SOUHAITE},
+                "type": "text",
+                "optional": True,
+                "text": {"maximum_length": 200},
+            }
+        ]
+        params["custom_text"] = {"shipping_address": {"message": MESSAGE_ADRESSE_RELAIS}}
     if remise_totale:
-        # un seul code à la fois : pas de second code à taper chez Stripe
-        del params["allow_promotion_codes"]
         code = code.strip().upper()
         params["metadata"].update({"code": code, "remise": str(remise_totale)})
         params["payment_intent_data"]["description"] = "Précommande MATATAK, code %s (−%s)" % (
@@ -390,17 +438,21 @@ async def creer_session(
             % (code, euros_texte(remise_totale))
         )
     quand = date_prevue(prix, mode)
-    if quand and mode == "retrait":
+    if mode == "retrait":
+        # « Précommande : remise en main propre à Caen. Début janvier, peut-être avant Noël : nous vous écrivons… »
+        nom_remise = retrait.get("nom") or "Remise en main propre"
         message.append(
-            "Précommande : votre jeu vous attendra à la boutique %s %s. Vous recevrez un e-mail à "
-            "chaque étape." % ((prix.get("retrait") or {}).get("nom", ""), quand)
+            (
+                "Précommande : %s. %s"
+                % (nom_remise[:1].lower() + nom_remise[1:], phrase_retrait(prix))
+            ).strip()
         )
     elif quand:
         message.append(
             "Précommande : expédition %s. Vous recevrez un e-mail à chaque étape." % quand
         )
     if message:
-        params["custom_text"] = {"submit": {"message": " ".join(message)}}
+        params.setdefault("custom_text", {})["submit"] = {"message": " ".join(message)}
     return await stripe("POST", "/checkout/sessions", params)
 
 
@@ -499,6 +551,15 @@ async def paiement(request: web.Request) -> web.Response:
         relais = relais_chronopost.relais_valide(corps.get("relais"))
     except (ValueError, json.JSONDecodeError):
         return web.json_response({"erreur": "Panier invalide."}, status=400)
+    if corps.get("cgv") is not True:
+        # case « J'accepte les CGV » du panier, obligatoire avant le paiement (CGV, art. 2 et 6)
+        return web.json_response(
+            {
+                "erreur": "Cochez la case pour accepter les conditions générales de vente.",
+                "cgv_manquantes": True,
+            },
+            status=400,
+        )
     if mode == "relais" and relais_chronopost.actif() and relais is None:
         return web.json_response(
             {"erreur": "Choisissez votre point relais.", "relais_manquant": True}, status=400
@@ -506,6 +567,12 @@ async def paiement(request: web.Request) -> web.Response:
     if mode != "relais":
         relais = None
     prix = lire_prix()
+    if mode == "retrait" and not (prix.get("retrait") or {}).get("nom"):
+        # remise en main propre retirée de precommande.json : la page ne la propose plus, et une requête faite à
+        # la main ne doit pas obtenir une livraison gratuite
+        return web.json_response(
+            {"erreur": "La remise en main propre n'est pas proposée."}, status=400
+        )
     if not all(vendable(prix, cle) for cle, _n in panier):
         return web.json_response(
             {
@@ -562,6 +629,26 @@ def _relais_session(s: dict) -> dict | None:
         return None
 
 
+def _champ(s: dict, cle: str) -> str:
+    """La réponse du client à un champ personnalisé de Stripe (texte ou liste déroulante), sinon ""."""
+    for champ in s.get("custom_fields") or []:
+        if isinstance(champ, dict) and champ.get("key") == cle:
+            reponse = champ.get("text") or champ.get("dropdown") or {}
+            return str(reponse.get("value") or "").strip()
+    return ""
+
+
+def _relais_souhaite(s: dict) -> str:
+    """Le relais que le client a tapé chez Stripe (champ facultatif, quand la recherche des relais est éteinte)."""
+    return _champ(s, "relais")
+
+
+def _avant_noel(s: dict) -> str:
+    """Remise en main propre : « oui » (le client l'aimerait avant Noël) ou « non » (pas pressé) ; "" sinon."""
+    reponse = _champ(s, "noel")
+    return reponse if reponse in AVANT_NOEL else ""
+
+
 def commande_depuis_session(s: dict) -> dict:
     """Ce qu'on garde d'une session Checkout payée (voir docs/RGPD.md : données nécessaires à la livraison)."""
     client = s.get("customer_details") or {}
@@ -582,6 +669,9 @@ def commande_depuis_session(s: dict) -> dict:
         "remise": remises or int((s.get("metadata") or {}).get("remise") or 0),
         "code": (s.get("metadata") or {}).get("code"),
         "relais": _relais_session(s),
+        "relais_souhaite": _relais_souhaite(s),
+        "avant_noel": _avant_noel(s),
+        "cgv": (s.get("metadata") or {}).get("cgv") == "oui",
         "devise": s.get("currency"),
         "paiement": s.get("payment_status"),
         "payment_intent": s.get("payment_intent"),
@@ -604,6 +694,8 @@ async def webhook(request: web.Request) -> web.Response:
         return web.Response(status=400, text="json")
     genre = evenement.get("type")
     session = (evenement.get("data") or {}).get("object") or {}
+    if genre == REMBOURSEMENT:
+        return await remboursement(request, evenement)
     if genre not in EVENEMENTS or session.get("object") != "checkout.session":
         return web.Response(text="ignoré")
     if (session.get("metadata") or {}).get("origine") != "precommande":
@@ -623,7 +715,10 @@ async def webhook(request: web.Request) -> web.Response:
     # Stripe ne garantit pas l'ordre des événements : un ancien « en attente » arrivé après « payée » ne fait pas
     # redescendre une commande payée (elle disparaîtrait de l'export et des nouvelles d'étape)
     existante = await db.commande.find_one({"_id": session["id"]}, {"statut": 1})
-    if existante and existante.get("statut") == "payee" and statut != "payee":
+    if existante and existante.get("statut") == "remboursee":
+        # Stripe rejoue « payée » après le remboursement : la commande reste remboursée, sans e-mail
+        statut = "remboursee"
+    elif existante and existante.get("statut") == "payee" and statut != "payee":
         statut = "payee"
         commande["paiement"] = "paid"
     # même session reçue deux fois (Stripe réessaie) : on met à jour, sans doublon
@@ -645,6 +740,40 @@ async def webhook(request: web.Request) -> web.Response:
             Exception
         ):  # un e-mail raté ne doit pas faire refuser le webhook (Stripe réessaierait)
             log.exception("Précommande %s : confirmation non envoyée", session["id"])
+    return web.Response(text="ok")
+
+
+async def remboursement(request: web.Request, evenement: dict) -> web.Response:
+    """Un paiement de précommande remboursé depuis le tableau de bord Stripe, en tout ou en partie.
+
+    La commande est retrouvée par son paiement (`payment_intent`). Remboursement complet : statut « remboursee » (elle
+    sort de l'expédition et des nouvelles d'étape) ; partiel (les frais de livraison, par exemple) : elle reste payée,
+    avec la somme rendue (`rembourse`, en centimes, cumulée par Stripe)."""
+    charge = (evenement.get("data") or {}).get("object") or {}
+    intention = charge.get("payment_intent")
+    if charge.get("object") != "charge" or not isinstance(intention, str) or not intention:
+        return web.Response(text="ignoré")
+    db = get_app_state(request.app).db
+    if db is None:
+        log.error("Précommande : pas de base, remboursement de %s non enregistré", intention)
+        return web.Response(status=503, text="base")
+    existante = await db.commande.find_one({"payment_intent": intention}, {"_id": 1})
+    if not existante:
+        return web.Response(text="ignoré")  # paiement qui n'est pas une précommande
+    maintenant = datetime.now(timezone.utc)
+    maj = {"rembourse": int(charge.get("amount_refunded") or 0), "maj": maintenant}
+    if charge.get("refunded") is True:
+        maj["statut"] = "remboursee"
+    await db.commande.update_one(
+        {"_id": existante["_id"]},
+        {
+            "$set": maj,
+            "$push": {
+                "evenements": {"id": evenement.get("id"), "type": REMBOURSEMENT, "le": maintenant}
+            },
+        },
+    )
+    log.info("Précommande %s : remboursée de %s centimes", existante["_id"], maj["rembourse"])
     return web.Response(text="ok")
 
 

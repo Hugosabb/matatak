@@ -20,6 +20,7 @@
     Une seule offre (le jeu : les extensions sortent début 2027), un seul bouton. La vraie page reste /precommande. -#}
 <body class="pc ps">
 {%- set v = "/static/images/background/vitrine" -%}
+{%- set ret = prix.retrait or {} -%}
 <nav class="pc-nav">
   <div class="mt-wrap"><a class="logo" href="/"><img src="{{ v }}/logo.png" alt="MATATAK, retour à la présentation du jeu"></a></div>
 </nav>
@@ -36,7 +37,7 @@
       <ul class="ps-confiance">
         <li>Paiement sécurisé</li>
         <li>14 jours pour changer d'avis</li>
-        <li>Point relais{% if prix.retrait.nom %} ou retrait gratuit à {{ prix.retrait.ville }}{% endif %}</li>
+        <li>Point relais{% if ret.nom %} ou remise en main propre à {{ ret.ville }}{% endif %}</li>
       </ul>
     </div>
   </section>
@@ -54,8 +55,9 @@
     <div class="compteur"><button type="button" class="moins" aria-label="Un de moins">−</button><output>1</output><button type="button" class="plus" aria-label="Un de plus">+</button></div></div>
   <fieldset class="ps-livraison"><legend>Livraison</legend>
     <label><input type="radio" name="livraison" value="relais" checked> Point relais Chronopost <span class="ps-port"></span></label>
-    {%- if prix.retrait.nom %}
-    <label><input type="radio" name="livraison" value="retrait"> Retrait gratuit à la boutique {{ prix.retrait.nom }}, {{ prix.retrait.ville }}</label>
+    {%- if ret.nom %}
+    <label><input type="radio" name="livraison" value="retrait"> {{ ret.nom }} · gratuit</label>
+    {%- if ret.phrase %}<p class="ps-remise">{{ ret.phrase }}</p>{% endif %}
     {%- endif %}
   </fieldset>
   {%- if relais_actif %}
@@ -71,8 +73,9 @@
   {%- endif %}
   <p class="ps-total">Total <b></b></p>
   <p class="erreur" role="alert" hidden></p>
+  <label class="accepter-cgv"><input type="checkbox" name="cgv"> <span>J'ai lu et j'accepte les <a href="/cgv" target="_blank" rel="noopener">conditions générales de vente</a>.</span></label>
   <button type="button" class="mt-btn mt-btn-or mt-btn-large ps-payer">Payer</button>
-  <p class="ps-mention">Vous payez sur la page sécurisée de Stripe. <a href="/cgv" target="_blank">Conditions de vente</a></p>
+  <p class="ps-mention">Vous payez sur la page sécurisée de Stripe.</p>
   <button type="button" class="fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </dialog>
 

@@ -1,5 +1,5 @@
 """E-mails aux clients de la précommande : confirmation de commande (avec les CGV, art. L221-13 du Code de la
-consommation) et nouvelles à chaque étape (fabrication, expédition, retrait en boutique, retard).
+consommation) et nouvelles à chaque étape (fabrication, expédition, remise en main propre, retard).
 
 Envoi par le serveur SMTP de contact@matatak.org (IONOS). Réglages : variables d'environnement, comme les clés
 Stripe, jamais dans le dépôt :
@@ -26,6 +26,7 @@ from email.utils import formataddr, make_msgid
 from pathlib import Path
 
 import boutique
+from settings import URI
 
 log = logging.getLogger(__name__)
 
@@ -92,16 +93,8 @@ def _lignes(commande: dict) -> list[str]:
 
 def _livraison(commande: dict, prix: dict) -> str:
     if commande.get("mode_livraison") == "retrait":
-        r = prix.get("retrait") or {}
-        return (
-            "Retrait gratuit à la boutique %s, %s, %s %s. Nous vous écrivons quand le jeu vous y attend."
-            % (
-                r.get("nom", ""),
-                r.get("adresse", ""),
-                r.get("code_postal", ""),
-                r.get("ville", ""),
-            )
-        )
+        # remise en main propre à Caen (Hugo, 14/12) : ni adresse ni boutique, le rendez-vous est donné par e-mail
+        return "%s, gratuite." % ((prix.get("retrait") or {}).get("nom") or "Remise en main propre")
     relais = commande.get("relais") or {}
     if relais.get("nom"):
         return "Point relais Chronopost : %s, %s, %s %s." % (
@@ -116,7 +109,19 @@ def _livraison(commande: dict, prix: dict) -> str:
         a.get("line2"),
         " ".join(x for x in (a.get("postal_code"), a.get("city")) if x),
     ]
-    return "Chronopost, livraison à : %s." % ", ".join(m for m in morceaux if m)
+    adresse = ", ".join(m for m in morceaux if m)
+    # relais non choisi dans le panier (pas de recherche des relais) : le plus proche, ou celui demandé (CGV, art. 8)
+    souhait = (commande.get("relais_souhaite") or "").strip()
+    if souhait:
+        return (
+            "Livraison en point relais Chronopost, au relais que vous avez demandé : %s (adresse donnée : %s). "
+            "S'il ne peut pas recevoir le colis, nous choisissons le plus proche et vous l'indiquons à "
+            "l'expédition." % (souhait, adresse)
+        )
+    return (
+        "Livraison en point relais Chronopost, au relais le plus proche de votre adresse (%s). "
+        "Vous préférez un autre relais ? Répondez à cet e-mail avant l'expédition." % adresse
+    )
 
 
 def _montants(commande: dict) -> list[str]:
@@ -149,8 +154,8 @@ def _numero(commande: dict) -> str:
 def _message(
     destinataire: str, sujet: str, paragraphes: list, de: str | None = None
 ) -> EmailMessage:
-    """Texte brut + HTML sobre (aucune image ni ressource chargée d'ailleurs). Un paragraphe = une chaîne, ou une
-    liste de lignes (affichées en liste)."""
+    """Texte brut + HTML sobre (aucune image ni ressource chargée d'ailleurs). Un paragraphe = une chaîne, une
+    liste de lignes (affichées en liste), ou un lien (texte, adresse absolue)."""
     msg = EmailMessage()
     msg["Subject"] = sujet
     msg["From"] = de or DE_DEFAUT
@@ -162,6 +167,12 @@ def _message(
         if isinstance(p, list):
             texte.append("\n".join("  - " + x for x in p))
             corps.append("<ul>%s</ul>" % "".join("<li>%s</li>" % html.escape(x) for x in p))
+        elif isinstance(p, tuple):
+            libelle, adresse = p
+            texte.append("%s : %s" % (libelle, adresse))
+            corps.append(
+                '<p><a href="%s">%s</a></p>' % (html.escape(adresse), html.escape(libelle))
+            )
         else:
             texte.append(p)
             corps.append("<p>%s</p>" % html.escape(p))
@@ -175,6 +186,20 @@ def _message(
 
 
 SIGNATURE = "À très vite sur le plateau,\nHugo, pour l'équipe MATATAK"
+CARTE_SAPIN = "Imprimez la carte à glisser sous le sapin"
+
+
+def adresse_absolue(chemin: str) -> str:
+    """« /static/… » -> « https://matatak.org/static/… » (en prod) : un lien d'e-mail doit être complet."""
+    if chemin.startswith(("http://", "https://")):
+        return chemin
+    return URI.rstrip("/") + "/" + chemin.lstrip("/")
+
+
+def phrase_sms(prix: dict) -> str:
+    """« Un cadeau pour Noël ? Écrivez-nous par SMS au … » ; "" tant que `contact.sms` est vide."""
+    numero = boutique.numero_sms(prix)
+    return ("Un cadeau pour Noël ? Écrivez-nous par SMS au %s." % numero) if numero else ""
 
 
 def confirmation(commande: dict, prix: dict) -> EmailMessage:
@@ -184,9 +209,9 @@ def confirmation(commande: dict, prix: dict) -> EmailMessage:
         boutique.date_prevue(prix, commande.get("mode_livraison") or "relais") or "dès que possible"
     )
     if retrait:
-        prevu = (
-            "Retrait prévu : %s. Nous vous écrivons à chaque étape : fabrication, arrivée du jeu "
-            "à la boutique." % quand
+        # « Début janvier, peut-être avant Noël : nous vous écrivons dans les prochains jours… » (precommande.json)
+        prevu = boutique.phrase_retrait(prix) or (
+            "Nous vous écrivons pour convenir d'un lieu et d'un moment."
         )
     else:
         prevu = (
@@ -201,6 +226,13 @@ def confirmation(commande: dict, prix: dict) -> EmailMessage:
         _montants(commande),
         _livraison(commande, prix),
         prevu,
+    ]
+    if retrait and phrase_sms(prix):
+        paragraphes.append(phrase_sms(prix))
+    if prix.get("carte_sapin"):
+        # pour tous les acheteurs : la carte à imprimer si le jeu est un cadeau (Hugo, 14/12)
+        paragraphes.append((CARTE_SAPIN, adresse_absolue(prix["carte_sapin"])))
+    paragraphes += [
         "Vous pouvez changer d'avis : vous avez 14 jours après la réception pour nous retourner le jeu, et vous "
         "êtes remboursé. Nos conditions générales de vente sont jointes à cet e-mail.",
         "Une question ? Répondez simplement à cet e-mail (%s)." % CONTACT,
@@ -231,10 +263,11 @@ ETAPES = {
         "Votre MATATAK est parti",
         "Votre jeu vient de partir ! Numéro de suivi Chronopost : {suivi}. Suivre le colis : {lien}",
     ),
-    "boutique": (
-        "Votre MATATAK vous attend en boutique",
-        "Votre jeu vous attend à la boutique {boutique}. Présentez-vous avec votre nom ou ce numéro de "
-        "commande.",
+    # remise en main propre à Caen : le lieu et le moment sont dans le message d'Hugo (obligatoire)
+    "main_propre": (
+        "Remise en main propre de votre MATATAK",
+        "{texte} Présentez-vous avec votre nom ou ce numéro de commande. Ce moment ne vous convient pas ? "
+        "Répondez à cet e-mail : nous en trouvons un autre.",
     ),
     "retard": (
         "Des nouvelles de votre MATATAK",
@@ -242,6 +275,8 @@ ETAPES = {
     ),
     "nouvelle": ("Des nouvelles de votre MATATAK", "{texte}"),
 }
+# étapes dont le texte vient d'Hugo (page des commandes, champ « Votre message ») : refusées sans lui
+ETAPES_AVEC_TEXTE = ("main_propre", "retard", "nouvelle")
 
 
 def nouvelle(
@@ -250,13 +285,7 @@ def nouvelle(
     if etape not in ETAPES:
         raise ValueError(etape)
     sujet, modele = ETAPES[etape]
-    r = prix.get("retrait") or {}
-    corps = modele.format(
-        suivi=suivi,
-        lien=SUIVI_CHRONOPOST % suivi,
-        boutique="%s, %s, %s" % (r.get("nom", ""), r.get("adresse", ""), r.get("ville", "")),
-        texte=texte.strip(),
-    )
+    corps = modele.format(suivi=suivi, lien=SUIVI_CHRONOPOST % suivi, texte=texte.strip())
     paragraphes = [
         "Bonjour %s," % (commande.get("nom") or ""),
         corps,

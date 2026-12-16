@@ -66,11 +66,13 @@
     payer.addEventListener('click', async () => {
         erreur.hidden = true;
         if (blocRelais && mode === 'relais' && !relais) { erreur.textContent = "Choisissez d'abord votre point relais."; erreur.hidden = false; return; }
+        const caseCgv = panneau.querySelector('.accepter-cgv input');
+        if (!caseCgv.checked) { erreur.textContent = 'Cochez la case pour accepter les conditions générales de vente.'; erreur.hidden = false; caseCgv.focus(); return; }
         payer.disabled = true;
         try {
             const rep = await fetch('/precommande/paiement', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ panier: [{ cle: 'jeu', n }], livraison: mode, relais: mode === 'relais' ? relais : null }),
+                body: JSON.stringify({ panier: [{ cle: 'jeu', n }], livraison: mode, relais: mode === 'relais' ? relais : null, cgv: true }),
             });
             const d = await rep.json().catch(() => ({}));
             if (rep.ok && d.url) { window.location.assign(d.url); return; }

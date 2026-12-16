@@ -1,5 +1,5 @@
-"""Commandes de la précommande, pour Hugo : la liste, l'export CSV (expédition, boutique) et les nouvelles aux
-clients (fabrication, expédition avec numéro de suivi, retrait en boutique, retard). Réservé aux comptes de la
+"""Commandes de la précommande, pour Hugo : la liste, l'export CSV (expédition, remise en main propre) et les
+nouvelles aux clients (fabrication, expédition avec numéro de suivi, remise en main propre, retard). Réservé aux comptes de la
 variable ADMINS ; les autres reçoivent un 404, comme si la page n'existait pas.
 
     GET  /precommande/commandes          la liste
@@ -40,7 +40,12 @@ def cellule_csv(v: str) -> str:
 
 
 PARIS = ZoneInfo("Europe/Paris")
-STATUTS = {"payee": "payée", "en_attente": "en attente", "echouee": "échouée"}
+STATUTS = {
+    "payee": "payée",
+    "en_attente": "en attente",
+    "echouee": "échouée",
+    "remboursee": "remboursée",
+}
 
 
 def heure_de_paris(d):
@@ -74,9 +79,13 @@ def _ligne(c: dict) -> dict:
             for x in c.get("panier", [])
         ),
         "mode": (
-            "Retrait en boutique" if c.get("mode_livraison") == "retrait" else "Chronopost Relais"
+            "Remise en main propre" if c.get("mode_livraison") == "retrait" else "Chronopost Relais"
         ),
-        "relais": " ".join(x for x in (relais.get("id"), relais.get("nom")) if x),
+        # remise en main propre : la réponse à « Vous l'aimeriez avant Noël ? » (« Oui, si possible », « Pas pressé »)
+        "avant_noel": boutique.AVANT_NOEL.get(c.get("avant_noel") or "", ""),
+        # relais choisi dans le panier, sinon celui tapé chez Stripe (champ facultatif), sinon rien : le plus proche
+        "relais": " ".join(x for x in (relais.get("id"), relais.get("nom")) if x)
+        or ("Souhaité : " + c["relais_souhaite"] if c.get("relais_souhaite") else ""),
         "adresse": ", ".join(
             x
             for x in (
@@ -91,7 +100,13 @@ def _ligne(c: dict) -> dict:
         "total": boutique.euros_texte(c["total"]) if c.get("total") is not None else "",
         "code": c.get("code") or "",
         "statut": c.get("statut") or "",
-        "statut_texte": STATUTS.get(c.get("statut"), c.get("statut") or ""),
+        "statut_texte": STATUTS.get(c.get("statut"), c.get("statut") or "")
+        + (
+            # remboursement partiel (frais de livraison…) : la commande reste à expédier, la somme rendue se voit
+            " (remboursé : %s)" % boutique.euros_texte(c["rembourse"])
+            if c.get("rembourse") and c.get("statut") != "remboursee"
+            else ""
+        ),
         "etape": c.get("etape") or "",
         "suivi": c.get("suivi") or "",
         "test": bool(c.get("test")),
@@ -124,6 +139,7 @@ async def liste(request):
             "courriels_en_attente": attente,
             "smtp_pret": courriels.reglages() is not None,
             "etapes": courriels.ETAPES,
+            "etapes_avec_texte": list(courriels.ETAPES_AVEC_TEXTE),
         }
     )
     return context
@@ -142,6 +158,7 @@ async def export_csv(request):
         ("telephone", "Téléphone"),
         ("articles", "Articles"),
         ("mode", "Livraison"),
+        ("avant_noel", "Avant Noël"),
         ("relais", "Point relais"),
         ("adresse", "Adresse"),
         ("total", "Total"),
@@ -185,7 +202,7 @@ async def nouvelle(request):
             or not all(isinstance(i, str) for i in ids)
             or etape not in courriels.ETAPES
             or (etape == "expediee" and (len(ids) != 1 or not suivi))
-            or (etape in ("retard", "nouvelle") and not texte)
+            or (etape in courriels.ETAPES_AVEC_TEXTE and not texte)
             or len(suivi) > 40
             or len(texte) > 2000
         ):

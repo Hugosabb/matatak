@@ -303,6 +303,9 @@ html.page-pc { overflow-x: clip; } /* rebond gardé : il sert à actualiser la p
 .texte-mode { display: grid; gap: 2px; line-height: 1.3; }
 .texte-mode b { font-weight: 800; color: var(--mt-encre); }
 .texte-mode small { font-size: 13px; color: var(--mt-discret); }
+/* « Un cadeau pour Noël ? Écrivez-nous par SMS » sous la remise en main propre (rien tant que contact.sms est vide) */
+.contact-sms { margin: 0; font-size: 13.5px; color: var(--mt-discret); }
+.contact-sms a, .faq a[href^="sms:"] { color: var(--mt-or); font-weight: 700; white-space: nowrap; }
 .prix-mode { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--mt-encre); white-space: nowrap; }
 .prix-mode.gratuit { color: var(--mt-or); }
 .totaux { padding-top: 14px; }
@@ -317,6 +320,14 @@ html.page-pc { overflow-x: clip; } /* rebond gardé : il sert à actualiser la p
 .jauge { height: 6px; border-radius: 3px; background: var(--mt-filet); overflow: hidden; }
 .jauge i { display: block; height: 100%; background: var(--mt-or); transform-origin: left; transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
 .carte-panier .payer { margin-top: 22px; }
+/* case des CGV, obligatoire avant le paiement (CGV, art. 2 et 6) ; contour orangé quand on l'a oubliée */
+.accepter-cgv { display: flex; gap: 12px; align-items: flex-start; margin: 20px 0 0; font-size: 14.5px; line-height: 1.4; color: var(--mt-doux); cursor: pointer; }
+.accepter-cgv input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--mt-or); cursor: pointer; }
+.accepter-cgv a { color: var(--mt-encre); text-decoration: underline; text-underline-offset: 2px; }
+.accepter-cgv.a-cocher { color: var(--mt-encre); }
+.accepter-cgv.a-cocher input { outline: 2px solid var(--mt-automne); outline-offset: 2px; }
+.carte-panier.est-vide .accepter-cgv { display: none; }
+.carte-panier .accepter-cgv + .payer { margin-top: 16px; }
 .carte-panier .erreur { margin: 12px 0 0; text-align: center; color: var(--mt-automne); font-weight: 700; }
 .rassurer { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 5px; font-size: 13.5px; color: var(--mt-discret); }
 .rassurer li { display: flex; gap: 10px; align-items: center; }
@@ -349,6 +360,7 @@ body.pc > footer { padding-bottom: calc(100px + env(safe-area-inset-bottom)); ba
 .pc-merci .recap { list-style: none; padding: 0; margin: 22px auto; display: grid; gap: 6px; width: fit-content; text-align: left; }
 .pc-merci .recap li { display: flex; gap: 12px; align-items: center; }
 .pc-merci .recap li::before { content: ""; width: 8px; height: 8px; rotate: 45deg; background: var(--mt-or); flex: none; }
+.pc-merci .carte-sapin a { color: var(--mt-or); font-weight: 800; }
 .pc-merci .actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 30px; }
 
 @media (prefers-reduced-motion: reduce) {

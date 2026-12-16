@@ -236,14 +236,17 @@
           </span>
         </label>
         {%- if ret.nom %}
+        {#- remise en main propre à Caen (Hugo, 14/12 ; mode interne « retrait ») : ni adresse ni boutique, le lieu et le
+            moment sont donnés par e-mail -#}
         <label class="mode">
           <input type="radio" name="livraison" value="retrait">
           <span class="carte-mode">
-            {%- if ret.logo %}<img class="logo-boutique" src="{{ ret.logo }}" alt="Logo du {{ ret.nom }}" width="128" height="128">{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4z"/><path d="M3 10l2-6h14l2 6M9 20v-5h6v5"/></svg>{% endif %}
-            <span class="texte-mode"><b>Retrait à la boutique {{ ret.nom }}, {{ ret.ville }}</b><small>{{ ret.adresse }}, {{ ret.code_postal }} {{ ret.ville }} · boutique de jeux de société</small></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+            <span class="texte-mode"><b>{{ ret.nom }}</b>{% if ret.phrase %}<small>{{ ret.phrase }}</small>{% endif %}</span>
             <span class="prix-mode gratuit">Gratuit</span>
           </span>
         </label>
+        {%- if sms %}<p class="contact-sms">Un cadeau pour Noël&nbsp;? Écrivez-nous par SMS au <a href="{{ sms_lien }}">{{ sms }}</a>.</p>{% endif %}
         {%- endif %}
       </fieldset>
       {%- if relais_actif %}
@@ -267,7 +270,7 @@
           <div class="jauge"><i></i></div>
         </div>
         <p class="sous-total"><span>Articles</span><span></span></p>
-        <p class="port"><span data-relais="Livraison {{ liv.mode }}" data-retrait="Retrait à {{ ret.ville }} ({{ ret.nom }})">Livraison {{ liv.mode }}</span><span></span></p>
+        <p class="port"><span data-relais="Livraison {{ liv.mode }}" data-retrait="{{ ret.nom }}">Livraison {{ liv.mode }}</span><span></span></p>
         <p class="remise" hidden><span></span><span></span></p>
         <p class="total"><span>Total TTC</span><span></span></p>
       </div>
@@ -281,12 +284,14 @@
         <p class="code-message" role="status"></p>
       </form>
       <p class="code-applique" hidden>Code <b></b> appliqué <button type="button" class="retirer-code">Retirer</button></p>
+      {#- case obligatoire (CGV, art. 2 et 6) : le serveur refuse le paiement sans elle -#}
+      <label class="accepter-cgv"><input type="checkbox" name="cgv"> <span>J'ai lu et j'accepte les <a href="/cgv" target="_blank" rel="noopener">conditions générales de vente</a>.</span></label>
       <button type="button" class="mt-btn mt-btn-or mt-btn-large payer">Passer au paiement</button>
       <p class="erreur" role="alert" hidden></p>
       <ul class="rassurer">
         <li>Paiement sécurisé par Stripe</li>
         <li>14 jours pour changer d'avis</li>
-        <li>Livraison en point relais{% if ret.nom %} ou retrait gratuit à {{ ret.ville }}{% endif %}</li>
+        <li>Livraison en point relais{% if ret.nom %} ou remise en main propre à {{ ret.ville }}{% endif %}</li>
       </ul>
     </div>
   </section>
@@ -296,14 +301,14 @@
     <div class="mt-wrap etroit">
       <h2 class="titre">Questions</h2>
       <div class="faq">
-        <details open><summary>Quand vais-je recevoir le jeu&nbsp;?</summary><p>Les jeux sortent de fabrication le {{ prix.dates.fabrication }}.
+        <details open><summary>Quand vais-je recevoir le jeu&nbsp;?</summary><p>{% if prix.dates.fabrication %}Les jeux sortent de fabrication {{ prix.dates.fabrication }}.{% endif %}
           En point relais, nous les expédions {{ prix.dates.expedition }}, dès leur arrivée à Caen.
-          {%- if ret.nom %} En retrait à la boutique {{ ret.nom }}, votre jeu vous y attend {{ prix.dates.retrait }}.{% endif %}
+          {%- if ret.nom %} {{ ret.nom }}, gratuite. {% if ret.phrase %}{{ ret.phrase }}{% else %}Remise prévue {{ prix.dates.retrait }}.{% endif %}{% if sms %} Un cadeau pour Noël&nbsp;? Écrivez-nous par SMS au <a href="{{ sms_lien }}">{{ sms }}</a>.{% endif %}{% endif %}
           {%- if prix.dates.cadeau %} {{ prix.dates.cadeau }}{% endif %}
           {%- if prix.dates.au_plus_tard %} S'il n'est pas expédié le {{ prix.dates.au_plus_tard }}, vous pouvez annuler votre commande et vous êtes remboursé en entier.{% else %} <span class="a-fixer">Date limite d'expédition à fixer, avec le remboursement si elle n'est pas tenue.</span>{% endif %}
           Nous vous écrivons à chaque étape&nbsp;: fabrication, arrivée des boîtes, expédition.</p></details>
-        <details><summary>Combien coûte la livraison&nbsp;?</summary><p>{{ euros(liv.prix) }} en point relais {{ liv.mode }}, offerte dès {{ euros(liv.offerte_des) }} d'achat. Nous livrons en {{ liv.zone }}.{% if ret.nom %} Vous pouvez aussi retirer votre commande gratuitement à la boutique {{ ret.nom }}, {{ ret.adresse }} à {{ ret.ville }}&nbsp;: nous vous prévenons dès qu'elle vous y attend.{% endif %}</p></details>
-        <details><summary>J'ai un code promo</summary><p>Vous le saisirez sur la page de paiement, juste avant de payer.</p></details>
+        <details><summary>Combien coûte la livraison&nbsp;?</summary><p>{{ euros(liv.prix) }} en point relais {{ liv.mode }}, offerte dès {{ euros(liv.offerte_des) }} d'achat. Nous livrons en {{ liv.zone }}.{% if not relais_actif %} Nous expédions au point relais le plus proche de l'adresse que vous donnez au paiement, ou à celui que vous nous indiquez.{% endif %}{% if ret.nom %} Vous pouvez aussi choisir la remise en main propre à {{ ret.ville }}, gratuite&nbsp;: nous vous écrivons pour convenir d'un lieu et d'un moment.{% endif %}</p></details>
+        <details><summary>J'ai un code promo</summary><p>Tapez-le dans votre panier, dans le champ «&nbsp;Code promo&nbsp;», juste avant de payer.</p></details>
         <details><summary>Puis-je changer d'avis&nbsp;?</summary><p>Oui&nbsp;: vous avez 14 jours après la réception pour nous retourner le jeu, et vous êtes remboursé.</p></details>
         <details><summary>Que contient une extension&nbsp;?</summary><p>24 cartes&nbsp;: de nouveaux Personnages et le Biome de sa Saison. Il faut le jeu pour y jouer.{% if not ext_dispo %} Les 4 extensions sortent {{ prix.extensions_sortie }}.{% endif %}</p></details>
       </div>
