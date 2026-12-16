@@ -4,6 +4,7 @@ from pathlib import Path
 
 import aiohttp_jinja2
 from aiohttp import web
+from markupsafe import Markup
 
 import boutique
 import relais
@@ -92,12 +93,35 @@ def prix_pour_la_page(prix: dict) -> str:
     )
 
 
+def phrase_contact_noel(prix: dict) -> Markup:
+    """« Un cadeau pour Noël ? Écrivez-nous à … ou sur Instagram … » avec des liens ; vide sans moyen de contact."""
+    morceaux = []
+    for moyen, valeur in boutique.contact_noel(prix):
+        if moyen == "courriel":
+            morceaux.append(Markup('à <a href="mailto:{0}">{0}</a>').format(valeur))
+        elif moyen == "instagram":
+            morceaux.append(
+                Markup(
+                    'sur Instagram <a href="https://www.instagram.com/{0}/" target="_blank" '
+                    'rel="noopener">@{0}</a>'
+                ).format(valeur)
+            )
+        else:
+            lien = "sms:" + re.sub(r"[^0-9+]", "", valeur)
+            morceaux.append(Markup('par SMS au <a href="{0}">{1}</a>').format(lien, valeur))
+    if not morceaux:
+        return Markup("")
+    liste = morceaux[-1]
+    if len(morceaux) > 1:
+        liste = Markup(", ").join(morceaux[:-1]) + Markup(" ou ") + liste
+    return Markup("Un cadeau pour Noël&nbsp;? Écrivez-nous ") + liste + Markup(".")
+
+
 def _contact(prix: dict) -> dict:
-    """Numéro pour les SMS (rien d'affiché s'il est vide) et carte du sapin à imprimer (pas de lien si vide)."""
-    sms = boutique.numero_sms(prix)
+    """Où nous écrire pour un cadeau de Noël (rien s'il n'y a aucun moyen) et carte du sapin à imprimer (pas de
+    lien si vide)."""
     return {
-        "sms": sms,
-        "sms_lien": "sms:" + re.sub(r"[^0-9+]", "", sms) if sms else "",
+        "contact_noel": phrase_contact_noel(prix),
         "carte_sapin": prix.get("carte_sapin") or "",
     }
 
@@ -131,7 +155,7 @@ async def precommande(request):
     }
     return {
         "lang": LOCALE.get(),
-        "title": "Précommander MATATAK",
+        "title": "Commander MATATAK",
         "prix": prix,
         "prix_json": prix_pour_la_page(prix),
         "offres": offres,
@@ -155,7 +179,7 @@ async def simple(request):
     prix = _prix()
     return {
         "lang": LOCALE.get(),
-        "title": "Précommander MATATAK",
+        "title": "Commander MATATAK",
         "prix": prix,
         "prix_json": prix_pour_la_page(prix),
         "euros": euros,

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{ title }}</title>
-<meta name="description" content="Précommandez MATATAK, le plaisir des échecs, enfin accessible : 2 à 4 joueurs, 30 minutes, dès 7 ans. Le jeu, puis ses 4 extensions, une par Saison.">
+<meta name="description" content="Commandez MATATAK, le plaisir des échecs, enfin accessible : 2 à 4 joueurs, 30 minutes, dès 7 ans. Le jeu, puis ses 4 extensions, une par Saison.">
 <meta name="theme-color" content="#12100e">
 <meta name="color-scheme" content="dark">
 {% if not prix.ouverte %}<meta name="robots" content="noindex">{% endif %}
@@ -77,7 +77,7 @@
        celle du milieu est volontairement sobre. Téléphone : un résumé des 3 côte à côte, puis chaque offre en détail. -->
   <section class="pc-offres" id="offres">
     <div class="mt-wrap">
-      <div class="surtitre"><i class="mt-losange"></i>Précommande · expédition {{ prix.dates.expedition }}</div>
+      <div class="surtitre"><i class="mt-losange"></i>Commande · expédition {{ prix.dates.expedition }}</div>
       <h1 class="titre">Un cadeau original et intelligent</h1>
       <p class="sous-titre">À offrir, ou à vous offrir.</p>
 
@@ -246,7 +246,7 @@
             <span class="prix-mode gratuit">Gratuit</span>
           </span>
         </label>
-        {%- if sms %}<p class="contact-sms">Un cadeau pour Noël&nbsp;? Écrivez-nous par SMS au <a href="{{ sms_lien }}">{{ sms }}</a>.</p>{% endif %}
+        {%- if contact_noel %}<p class="contact-noel">{{ contact_noel }}</p>{% endif %}
         {%- endif %}
       </fieldset>
       {%- if relais_actif %}
@@ -302,14 +302,14 @@
       <h2 class="titre">Questions</h2>
       <div class="faq">
         <details open><summary>Quand vais-je recevoir le jeu&nbsp;?</summary><p>{% if prix.dates.fabrication %}Les jeux sortent de fabrication {{ prix.dates.fabrication }}.{% endif %}
-          En point relais, nous les expédions {{ prix.dates.expedition }}, dès leur arrivée à Caen.
-          {%- if ret.nom %} {{ ret.nom }}, gratuite. {% if ret.phrase %}{{ ret.phrase }}{% else %}Remise prévue {{ prix.dates.retrait }}.{% endif %}{% if sms %} Un cadeau pour Noël&nbsp;? Écrivez-nous par SMS au <a href="{{ sms_lien }}">{{ sms }}</a>.{% endif %}{% endif %}
+          En point relais, nous les expédions {{ prix.dates.expedition }}.
+          {%- if ret.nom %} {{ ret.nom }}, gratuite. {% if ret.phrase %}{{ ret.phrase }}{% else %}Remise prévue {{ prix.dates.retrait }}.{% endif %}{% if contact_noel %} <span class="contact-noel">{{ contact_noel }}</span>{% endif %}{% endif %}
           {%- if prix.dates.cadeau %} {{ prix.dates.cadeau }}{% endif %}
           {%- if prix.dates.au_plus_tard %} S'il n'est pas expédié le {{ prix.dates.au_plus_tard }}, vous pouvez annuler votre commande et vous êtes remboursé en entier.{% else %} <span class="a-fixer">Date limite d'expédition à fixer, avec le remboursement si elle n'est pas tenue.</span>{% endif %}
           Nous vous écrivons à chaque étape&nbsp;: fabrication, arrivée des boîtes, expédition.</p></details>
         <details><summary>Combien coûte la livraison&nbsp;?</summary><p>{{ euros(liv.prix) }} en point relais {{ liv.mode }}, offerte dès {{ euros(liv.offerte_des) }} d'achat. Nous livrons en {{ liv.zone }}.{% if not relais_actif %} Nous expédions au point relais le plus proche de l'adresse que vous donnez au paiement, ou à celui que vous nous indiquez.{% endif %}{% if ret.nom %} Vous pouvez aussi choisir la remise en main propre à {{ ret.ville }}, gratuite&nbsp;: nous vous écrivons pour convenir d'un lieu et d'un moment.{% endif %}</p></details>
         <details><summary>J'ai un code promo</summary><p>Tapez-le dans votre panier, dans le champ «&nbsp;Code promo&nbsp;», juste avant de payer.</p></details>
-        <details><summary>Puis-je changer d'avis&nbsp;?</summary><p>Oui&nbsp;: vous avez 14 jours après la réception pour nous retourner le jeu, et vous êtes remboursé.</p></details>
+        <details><summary>Puis-je changer d'avis&nbsp;?</summary><p>Oui, sans avoir à vous justifier&nbsp;: dès la commande et jusqu'à 14 jours après la réception, prévenez-nous à <a href="mailto:contact@matatak.org">contact@matatak.org</a>. Renvoyez-nous ensuite le jeu dans les 14 jours (frais de retour à votre charge){% if ret.nom %} ou rapportez-le-nous en main propre à Caen{% endif %}. Nous vous remboursons tout, livraison comprise, au plus tard 14 jours après votre message (une fois le jeu revenu ou son envoi prouvé). Le détail est dans les <a href="/cgv">conditions générales de vente</a>, article 9.</p></details>
         <details><summary>Que contient une extension&nbsp;?</summary><p>24 cartes&nbsp;: de nouveaux Personnages et le Biome de sa Saison. Il faut le jeu pour y jouer.{% if not ext_dispo %} Les 4 extensions sortent {{ prix.extensions_sortie }}.{% endif %}</p></details>
       </div>
     </div>

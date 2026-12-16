@@ -69,6 +69,22 @@ def numero_sms(prix: dict) -> str:
     return str((prix.get("contact") or {}).get("sms") or "").strip()
 
 
+def contact_noel(prix: dict) -> list:
+    """Où nous écrire pour un cadeau de Noël (`contact` de precommande.json) : [(moyen, valeur)], dans l'ordre
+    e-mail (`courriel`), Instagram (`instagram`, sans @) puis SMS (`sms`) ; un moyen vide n'est pas proposé.
+    16/12/2026 (Hugo) : e-mail et Instagram, pour une réponse directe ; pas de SMS tant que la carte SIM manque.
+    """
+    contact = prix.get("contact") or {}
+    moyens = []
+    for moyen in ("courriel", "instagram", "sms"):
+        valeur = str(contact.get(moyen) or "").strip()
+        if moyen == "instagram":
+            valeur = valeur.lstrip("@")
+        if valeur:
+            moyens.append((moyen, valeur))
+    return moyens
+
+
 def date_prevue(prix: dict, mode: str) -> str:
     """Quand le client aura son jeu, tel qu'on l'écrit après « expédition » ou « remise » (« début janvier 2027 »).
 
@@ -382,7 +398,7 @@ async def creer_session(
         # « cgv » : la case des CGV a été cochée dans le panier (le serveur refuse le paiement sinon)
         "metadata": {"panier": texte, "origine": "precommande", "livraison": mode, "cgv": "oui"},
         "payment_intent_data": {
-            "description": "Précommande MATATAK",
+            "description": "Commande MATATAK",
             "metadata": {"panier": texte},
         },
     }
@@ -428,7 +444,7 @@ async def creer_session(
     if remise_totale:
         code = code.strip().upper()
         params["metadata"].update({"code": code, "remise": str(remise_totale)})
-        params["payment_intent_data"]["description"] = "Précommande MATATAK, code %s (−%s)" % (
+        params["payment_intent_data"]["description"] = "Commande MATATAK, code %s (−%s)" % (
             code,
             euros_texte(remise_totale),
         )
@@ -439,18 +455,16 @@ async def creer_session(
         )
     quand = date_prevue(prix, mode)
     if mode == "retrait":
-        # « Précommande : remise en main propre à Caen. Début janvier, peut-être avant Noël : nous vous écrivons… »
+        # « Commande : remise en main propre à Caen. Dès le lundi 21 décembre au soir : nous vous écrivons… »
         nom_remise = retrait.get("nom") or "Remise en main propre"
         message.append(
             (
-                "Précommande : %s. %s"
+                "Commande : %s. %s"
                 % (nom_remise[:1].lower() + nom_remise[1:], phrase_retrait(prix))
             ).strip()
         )
     elif quand:
-        message.append(
-            "Précommande : expédition %s. Vous recevrez un e-mail à chaque étape." % quand
-        )
+        message.append("Commande : expédition %s. Vous recevrez un e-mail à chaque étape." % quand)
     if message:
         params.setdefault("custom_text", {})["submit"] = {"message": " ".join(message)}
     return await stripe("POST", "/checkout/sessions", params)

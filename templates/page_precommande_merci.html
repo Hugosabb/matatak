@@ -35,9 +35,9 @@
       </div>
       <h1>Merci&nbsp;! <span class="or">MATATAK&nbsp;!</span></h1>
       {%- if commande and commande.statut == "echouee" %}
-      <p>Le paiement n'a pas abouti&nbsp;: rien n'a été prélevé. Vous pouvez réessayer depuis la page de précommande.</p>
+      <p>Le paiement n'a pas abouti&nbsp;: rien n'a été prélevé. Vous pouvez réessayer depuis la page de commande.</p>
       {%- else %}
-      <p>Votre précommande est enregistrée. {% if commande and commande.email %}Un reçu part à <b>{{ commande.email }}</b>.{% else %}Vous recevez un reçu par e-mail.{% endif %}</p>
+      <p>Votre commande est enregistrée. {% if commande and commande.email %}Un reçu part à <b>{{ commande.email }}</b>.{% else %}Vous recevez un reçu par e-mail.{% endif %}</p>
       {%- if lignes %}
       <ul class="recap">
         {%- for l in lignes %}<li>{{ l.n }} × {{ l.nom }}</li>{% endfor %}
@@ -47,8 +47,8 @@
       {%- if commande and commande.mode_livraison == "retrait" and ret.nom %}
       {#- remise en main propre à Caen : le lieu et le moment viendront par e-mail -#}
       <p><b>{{ ret.nom }}</b>, gratuite. {% if ret.phrase %}{{ ret.phrase }}{% else %}Remise prévue {{ prix.dates.retrait }}.{% endif %}</p>
-      {%- if sms %}
-      <p class="contact-sms">Un cadeau pour Noël&nbsp;? Écrivez-nous par SMS au <a href="{{ sms_lien }}">{{ sms }}</a>.</p>
+      {%- if contact_noel %}
+      <p class="contact-noel">{{ contact_noel }}</p>
       {%- endif %}
       {%- else %}
       <p>Expédition {{ prix.dates.expedition }} en point relais. Nous vous écrivons à chaque étape&nbsp;: fabrication, arrivée des boîtes, expédition.</p>

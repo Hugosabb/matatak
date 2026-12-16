@@ -196,10 +196,23 @@ def adresse_absolue(chemin: str) -> str:
     return URI.rstrip("/") + "/" + chemin.lstrip("/")
 
 
-def phrase_sms(prix: dict) -> str:
-    """« Un cadeau pour Noël ? Écrivez-nous par SMS au … » ; "" tant que `contact.sms` est vide."""
-    numero = boutique.numero_sms(prix)
-    return ("Un cadeau pour Noël ? Écrivez-nous par SMS au %s." % numero) if numero else ""
+def phrase_contact_noel(prix: dict) -> str:
+    """« Un cadeau pour Noël ? Répondez à cet e-mail ou écrivez-nous sur Instagram (@…). » ; "" sans moyen de
+    contact (`contact` de precommande.json, `boutique.contact_noel`)."""
+    morceaux = []
+    for moyen, valeur in boutique.contact_noel(prix):
+        if moyen == "courriel":
+            morceaux.append("répondez à cet e-mail")
+        elif moyen == "instagram":
+            morceaux.append("écrivez-nous sur Instagram (@%s)" % valeur)
+        else:
+            morceaux.append("envoyez-nous un SMS au %s" % valeur)
+    if not morceaux:
+        return ""
+    liste = morceaux[-1]
+    if len(morceaux) > 1:
+        liste = ", ".join(morceaux[:-1]) + " ou " + liste
+    return "Un cadeau pour Noël ? %s%s." % (liste[0].upper(), liste[1:])
 
 
 def confirmation(commande: dict, prix: dict) -> EmailMessage:
@@ -220,15 +233,15 @@ def confirmation(commande: dict, prix: dict) -> EmailMessage:
         )
     paragraphes = [
         "Bonjour %s," % (commande.get("nom") or ""),
-        "Merci pour votre précommande de MATATAK ! Elle est bien enregistrée et payée.",
+        "Merci pour votre commande de MATATAK ! Elle est bien enregistrée et payée.",
         "Commande n° %s :" % _numero(commande),
         _lignes(commande),
         _montants(commande),
         _livraison(commande, prix),
         prevu,
     ]
-    if retrait and phrase_sms(prix):
-        paragraphes.append(phrase_sms(prix))
+    if retrait and phrase_contact_noel(prix):
+        paragraphes.append(phrase_contact_noel(prix))
     if prix.get("carte_sapin"):
         # pour tous les acheteurs : la carte à imprimer si le jeu est un cadeau (Hugo, 14/12)
         paragraphes.append((CARTE_SAPIN, adresse_absolue(prix["carte_sapin"])))
@@ -238,9 +251,7 @@ def confirmation(commande: dict, prix: dict) -> EmailMessage:
         "Une question ? Répondez simplement à cet e-mail (%s)." % CONTACT,
         SIGNATURE,
     ]
-    msg = _message(
-        commande.get("email", ""), "Votre précommande MATATAK est confirmée", paragraphes
-    )
+    msg = _message(commande.get("email", ""), "Votre commande MATATAK est confirmée", paragraphes)
     cgv = cgv_html()
     if cgv:
         msg.add_attachment(

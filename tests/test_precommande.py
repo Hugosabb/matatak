@@ -246,7 +246,7 @@ class PrecommandeTestCase(AioHTTPTestCase):
         )
         # plus de « livraison avant Noël » : jeux prêts le 18/12 (Hugo, 30/11)
         self.assertIn(
-            "Précommande : expédition début janvier 2027.",
+            "Commande : expédition début janvier 2027.",
             appels[-1][2]["custom_text"]["submit"]["message"],
         )
 
@@ -432,7 +432,7 @@ class PrecommandeTestCase(AioHTTPTestCase):
         self.assertEqual(params["metadata"]["livraison"], "retrait")
         self.assertTrue(params["name_collection"]["individual"]["enabled"])
         message = params["custom_text"]["submit"]["message"]
-        self.assertEqual(message, "Précommande : remise en main propre à Caen. " + PHRASE_REMISE)
+        self.assertEqual(message, "Commande : remise en main propre à Caen. " + PHRASE_REMISE)
         self.assertNotIn("Pion Magique", json.dumps(params, ensure_ascii=False))
 
     async def test_question_avant_noel_pour_la_remise_en_main_propre_seulement(self):
@@ -585,7 +585,7 @@ class PrecommandeTestCase(AioHTTPTestCase):
         self.assertEqual((champ["key"], champ["type"], champ["optional"]), ("relais", "text", True))
         self.assertLessEqual(len(champ["label"]["custom"]), 50)  # limite de Stripe
         self.assertIn("le plus proche", params["custom_text"]["shipping_address"]["message"])
-        self.assertIn("Précommande : expédition", params["custom_text"]["submit"]["message"])
+        self.assertIn("Commande : expédition", params["custom_text"]["submit"]["message"])
         # remise en main propre : ni adresse ni champ de relais (seulement la question « avant Noël »)
         with self.cles(), mock.patch.object(boutique, "stripe", faux_stripe(appels=appels)):
             await self.client.post(
@@ -699,7 +699,7 @@ class OffreLancementTestCase(AioHTTPTestCase):
             jeu["price_data"]["product_data"]["description"],
         )
         self.assertEqual(
-            params["payment_intent_data"]["description"], "Précommande MATATAK, code ESSAI4 (−12 €)"
+            params["payment_intent_data"]["description"], "Commande MATATAK, code ESSAI4 (−12 €)"
         )
         self.assertEqual(params["branding_settings"]["icon"]["type"], "url")
         self.assertEqual(
@@ -945,7 +945,7 @@ class CourrielsTestCase(AioHTTPTestCase):
             await self.webhook()
         self.assertEqual(len(envoyes), 1)
         msg = envoyes[0]
-        self.assertEqual(msg["Subject"], "Votre précommande MATATAK est confirmée")
+        self.assertEqual(msg["Subject"], "Votre commande MATATAK est confirmée")
         texte = msg.get_body(preferencelist=("plain",)).get_content()
         self.assertIn("1 × MATATAK, le jeu + les 4 extensions", texte)
         self.assertIn("Total payé : 47,50 €", texte)
@@ -1083,7 +1083,7 @@ class OuvertureTestCase(AioHTTPTestCase):
         self.ouvrir(False)
         vitrine = await (await self.client.get("/")).text()
         self.assertIn(
-            'href="https://www.instagram.com/playmatatak/" rel="noopener" target="_blank"', vitrine
+            'href="https://www.instagram.com/_matatak/" rel="noopener" target="_blank"', vitrine
         )
         self.assertNotIn('href="/precommande"', vitrine)
         self.assertNotIn('href="/cgv"', vitrine)
@@ -1095,8 +1095,8 @@ class OuvertureTestCase(AioHTTPTestCase):
     async def test_ouverte(self):
         self.ouvrir(True)
         vitrine = await (await self.client.get("/")).text()
-        self.assertIn('href="/precommande">Précommander', vitrine)
-        self.assertNotIn('target="_blank">Précommander', vitrine)  # Instagram reste en pied de page
+        self.assertIn('href="/precommande">Commander', vitrine)
+        self.assertNotIn('target="_blank">Commander', vitrine)  # Instagram reste en pied de page
         self.assertIn('href="/cgv"', vitrine)
         self.assertIn('href="/mentions-legales"', vitrine)
         plan = await (await self.client.get("/sitemap.xml")).text()
@@ -1134,19 +1134,32 @@ class RemiseEnMainPropreTestCase(AioHTTPTestCase):
         return texte, html
 
     def test_e_mail_de_la_remise_en_main_propre(self):
-        prix = dict(PRIX, contact={"sms": "07 12 34 56 78"})
+        prix = dict(PRIX, contact={"courriel": "contact@matatak.org", "instagram": "@_matatak"})
         texte, html = self.corps(courriels.confirmation(self.commande(), prix))
         self.assertIn("Remise en main propre à Caen, gratuite.", texte)
         self.assertIn(PHRASE_REMISE, texte)
-        self.assertIn("Un cadeau pour Noël ? Écrivez-nous par SMS au 07 12 34 56 78.", texte)
+        self.assertIn(
+            "Un cadeau pour Noël ? Répondez à cet e-mail ou écrivez-nous sur Instagram (@_matatak).",
+            texte,
+        )
+        self.assertNotIn(
+            "SMS", texte
+        )  # pas de SMS sans numéro (16/12 : carte SIM pas encore reçue)
         for absent in ("Pion Magique", "boutique", "rue de Bras", "Retrait"):
             self.assertNotIn(absent, texte)
-        # sans numéro : pas de phrase sur les SMS
+        # sans moyen de contact : pas de phrase sur Noël
         texte, _html = self.corps(courriels.confirmation(self.commande(), PRIX))
-        self.assertNotIn("SMS", texte)
+        self.assertNotIn("Un cadeau pour Noël", texte)
+        # avec un numéro, le SMS s'ajoute
+        avec_sms = dict(PRIX, contact={"courriel": "contact@matatak.org", "sms": "07 12 34 56 78"})
+        texte, _html = self.corps(courriels.confirmation(self.commande(), avec_sms))
+        self.assertIn(
+            "Un cadeau pour Noël ? Répondez à cet e-mail ou envoyez-nous un SMS au 07 12 34 56 78.",
+            texte,
+        )
         # point relais : jamais la phrase sur Noël
         texte, _html = self.corps(courriels.confirmation(self.commande("relais"), prix))
-        self.assertNotIn("SMS", texte)
+        self.assertNotIn("Un cadeau pour Noël", texte)
 
     def test_carte_du_sapin_dans_l_e_mail_pour_tous(self):
         for mode in ("relais", "retrait"):
@@ -1199,16 +1212,50 @@ class RemiseEnMainPropreTestCase(AioHTTPTestCase):
         for absent in ("Pion Magique", "logo-boutique", "rue de Bras", "Retrait", "SMS"):
             self.assertNotIn(absent, page)
 
-    async def test_sms_seulement_avec_un_numero(self):
-        self.reglages(contact={"sms": "07 12 34 56 78"})
+    async def test_faq_changer_d_avis_comme_les_cgv(self):
+        """16/12/2026 (Hugo) : la FAQ suit l'article 9 des CGV (prévenir sous 14 jours, renvoyer sous 14 jours,
+        frais de retour à la charge du client, remboursement livraison comprise)."""
+        self.reglages()
+        page = await (await self.client.get("/precommande")).text()
+        debut = page.index("Puis-je changer d'avis")
+        reponse = page[debut : page.index("</details>", debut)]
+        for attendu in (
+            "jusqu'à 14 jours après la réception, prévenez-nous",
+            "dans les 14 jours",
+            "frais de retour à votre charge",
+            "livraison comprise",
+            '<a href="/cgv">',
+        ):
+            self.assertIn(attendu, reponse)
+
+    async def test_contact_pour_noel_par_e_mail_et_instagram(self):
+        """16/12/2026 (Hugo) : e-mail et Instagram, réponse directe ; le SMS seulement avec un numéro."""
+        self.reglages(contact={"courriel": "contact@matatak.org", "instagram": "@_matatak"})
+        page = await (await self.client.get("/precommande")).text()
+        phrase = (
+            'Un cadeau pour Noël&nbsp;? Écrivez-nous à <a href="mailto:contact@matatak.org">'
+            'contact@matatak.org</a> ou sur Instagram <a href="https://www.instagram.com/_matatak/" '
+            'target="_blank" rel="noopener">@_matatak</a>.'
+        )
+        self.assertEqual(
+            page.count(phrase), 2, page
+        )  # sous la remise en main propre et dans la FAQ
+        self.assertNotIn("sms:", page)
+        self.reglages(
+            contact={
+                "courriel": "contact@matatak.org",
+                "instagram": "_matatak",
+                "sms": "07 12 34 56 78",
+            }
+        )
         page = await (await self.client.get("/precommande")).text()
         self.assertIn(
-            'Un cadeau pour Noël&nbsp;? Écrivez-nous par SMS au <a href="sms:0712345678">07 12 34 56 78</a>.',
-            page,
+            '@_matatak</a> ou par SMS au <a href="sms:0712345678">07 12 34 56 78</a>.', page
         )
+        self.assertIn(", sur Instagram", page)
 
     async def test_page_merci(self):
-        self.reglages(contact={"sms": "07 12 34 56 78"})
+        self.reglages(contact={"courriel": "contact@matatak.org", "instagram": "@_matatak"})
         db = get_app_state(self.app).db
         await db.commande.insert_one({**self.commande(), "_id": "cs_test_r", "statut": "payee"})
         await db.commande.insert_one(
@@ -1224,10 +1271,11 @@ class RemiseEnMainPropreTestCase(AioHTTPTestCase):
             "<b>Remise en main propre à Caen</b>, gratuite. " + PHRASE_REMISE.replace("'", "&#39;"),
             remise,
         )
-        self.assertIn('href="sms:0712345678"', remise)
+        self.assertIn('href="mailto:contact@matatak.org"', remise)
+        self.assertIn('href="https://www.instagram.com/_matatak/"', remise)
         self.assertIn(carte, remise)
         self.assertIn("Expédition début janvier 2027 en point relais", relais_)
-        self.assertNotIn("SMS", relais_)
+        self.assertNotIn("Un cadeau pour Noël", relais_)
         self.assertIn(carte, relais_)  # la carte pour tous les acheteurs
 
     async def test_pas_de_carte_sans_lien(self):
