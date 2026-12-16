@@ -471,7 +471,9 @@ async def creer_session(
                 "text": {"maximum_length": 200},
             }
         ]
-        params["custom_text"] = {"shipping_address": {"message": MESSAGE_ADRESSE_RELAIS}}
+        # Stripe ne sait pas refuser la Corse (pays FR) : la zone est dite au-dessus de l'adresse (Hugo, 16/12)
+        zone = ("Livraison en %s. " % liv["zone"]) if liv.get("zone") else ""
+        params["custom_text"] = {"shipping_address": {"message": zone + MESSAGE_ADRESSE_RELAIS}}
     if remise_totale:
         code = code.strip().upper()
         params["metadata"].update({"code": code, "remise": str(remise_totale)})

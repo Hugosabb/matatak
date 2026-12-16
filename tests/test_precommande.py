@@ -352,6 +352,7 @@ class PrecommandeTestCase(AioHTTPTestCase):
         # seulement un relais Chronopost (Pion Magique, 16/12) ; Stripe limite le message à 1 200 caractères
         message = params["custom_text"]["shipping_address"]["message"]
         self.assertIn("Chronopost (réseau Pickup) uniquement, pas Mondial Relay", message)
+        self.assertTrue(message.startswith("Livraison en France. Nous expédions"))  # zone de PRIX
         self.assertLessEqual(len(message), 1200)
         self.assertEqual(params["line_items"][0], {"quantity": 1, "price": "price_matatak_jeu"})
         deux = params["line_items"][1]["price_data"]
