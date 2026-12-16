@@ -46,9 +46,12 @@ MODES_LIVRAISON = ("relais", "retrait", "express")
 # Sans recherche des relais (pas de compte Chronopost) : Stripe demande l'adresse et un champ facultatif pour le
 # relais souhaité ; sinon nous expédions au relais le plus proche de l'adresse (CGV, art. 8). 50 caractères au plus.
 LIBELLE_RELAIS_SOUHAITE = "Point relais Chronopost souhaité (facultatif)"
+# Pion Magique (16/12) : des clients confondent les réseaux ; un point Mondial Relay ou Relais Colis ne reçoit pas
+# de colis Chronopost (réseau Pickup) : le message le dit, sinon nous prenons le relais Chronopost le plus proche
 MESSAGE_ADRESSE_RELAIS = (
     "Nous expédions votre jeu au point relais Chronopost le plus proche de cette adresse. "
-    "Vous en préférez un autre (près de votre travail, par exemple) ? Indiquez-le plus bas."
+    "Vous en préférez un autre (près de votre travail, par exemple) ? Indiquez-le plus bas : un point relais "
+    "Chronopost (réseau Pickup) uniquement, pas Mondial Relay ni Relais Colis. Sinon, nous prenons le plus proche."
 )
 # Remise en main propre à Caen (mode interne « retrait ») : le client dit s'il l'aimerait avant Noël, sans promesse et
 # sans que cela l'empêche de commander (Hugo, 14/12) ; liste déroulante de Stripe, réponse gardée dans `avant_noel`

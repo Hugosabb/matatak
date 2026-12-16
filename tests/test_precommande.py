@@ -326,6 +326,10 @@ class PrecommandeTestCase(AioHTTPTestCase):
         self.assertEqual(params["mode"], "payment")
         self.assertNotIn("allow_promotion_codes", params)  # les codes se tapent dans le panier
         self.assertEqual(params["shipping_address_collection"], {"allowed_countries": ["FR"]})
+        # seulement un relais Chronopost (Pion Magique, 16/12) ; Stripe limite le message à 1 200 caractères
+        message = params["custom_text"]["shipping_address"]["message"]
+        self.assertIn("Chronopost (réseau Pickup) uniquement, pas Mondial Relay", message)
+        self.assertLessEqual(len(message), 1200)
         self.assertEqual(params["line_items"][0], {"quantity": 1, "price": "price_matatak_jeu"})
         deux = params["line_items"][1]["price_data"]
         self.assertEqual(deux["unit_amount"], 3000)
