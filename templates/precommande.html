@@ -3,5 +3,5 @@
     precommande.json, site-prive), tous les boutons « Précommander » mènent à /precommande, dans le même onglet. -#}
 {%- set precommande_url = "/precommande" if precommande_ouverte() else "" -%}
 {%- set sortie_cible = "" if precommande_url else ' rel="noopener" target="_blank"' -%}
-{%- set sortie_url = precommande_url or "https://www.instagram.com/matatakgame/" -%}
-{%- set sortie_texte = "Précommander" -%}
+{%- set sortie_url = precommande_url or "https://www.instagram.com/_matatak/" -%}
+{%- set sortie_texte = "Commander" -%}

@@ -38,4 +38,6 @@ static/data/precommande.json
 # CGV (même dépôt privé ; page /cgv et pièce jointe de la confirmation de commande)
 static/data/cgv.html
 static/data/mentions-legales.html
+# Carte cadeau à imprimer « sous le sapin » (illustrations sous droits, même dépôt privé)
+static/data/MATATAK-carte-sapin.pdf
 *.egg-info/

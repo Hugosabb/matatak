@@ -41,7 +41,14 @@ h1, h2, h3 { font-family: 'Jost', sans-serif; font-weight: 900; text-transform: 
 /* liens sur une ligne ; sur un écran moyen, seulement le logo et les deux boutons */
 .nav ul a { white-space: nowrap; }
 @media (max-width: 1180px) { .nav ul { display: none; } .nav .logo { margin-right: auto; } }
-@media (max-width: 760px) { .nav { display: none; } }
+/* téléphone (Hugo, 15/12 : « galère pour vite jouer en ligne ») : la barre revient, réduite au logo et à « Jouer en
+   ligne » ; « Précommander » reste dans la barre du bas (.collante). Cachée en descendant, de retour en remontant. */
+@media (max-width: 760px) {
+  .nav .mt-wrap { height: 54px; gap: 12px; }
+  .nav .logo img { height: 17px; }
+  .nav-boutons .mt-btn-or { display: none; }
+  .nav-boutons .mt-btn { --h: 38px; padding: 0 18px; font-size: 13px; }
+}
 
 /* ---------- Scènes 3D (vitrine.js) : la boîte, son fond, le plateau plié en 4, les cartes ----------
    Un « monde » (0 × 0, au centre de la scène) que vitrine.js tourne et déplace ; chaque face est un plan centré

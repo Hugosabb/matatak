@@ -15,4 +15,6 @@ main.commandes { width: min(1200px, 100% - 32px); margin: 0 auto; padding: 28px 
 .commandes th, .commandes td { padding: 8px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--mt-filet); }
 .commandes th { color: var(--mt-doux); font-weight: 800; white-space: nowrap; }
 .commandes small { color: var(--mt-doux); }
-.commandes tr.echouee, .commandes tr.en_attente, .commandes tr.test { opacity: .6; }
+/* remise en main propre : le client l'aimerait avant Noël (« Oui, si possible ») */
+.commandes small.noel.oui { color: var(--mt-or); font-weight: 700; }
+.commandes tr.echouee, .commandes tr.en_attente, .commandes tr.remboursee, .commandes tr.test { opacity: .6; }

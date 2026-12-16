@@ -25,10 +25,12 @@
 .ps-livraison legend { margin-bottom: 6px; font-weight: 800; font-size: 13px; color: var(--mt-doux); }
 .ps-livraison label { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--mt-surface-2); cursor: pointer; }
 .ps-livraison input { accent-color: var(--mt-or); }
+.ps-remise { margin: -2px 2px 0; font-size: 13px; line-height: 1.35; color: var(--mt-doux); }
 .ps-port { margin-left: auto; color: var(--mt-or); font-weight: 800; }
 .ps-panneau .choix-relais { margin: 0 0 10px; }
 .ps-total { display: flex; justify-content: space-between; margin: 12px 0; font: 900 20px 'Jost', sans-serif; text-transform: uppercase; }
 .ps-panneau .erreur { margin: 0 0 10px; color: var(--mt-automne); font-weight: 700; }
+.ps-panneau .accepter-cgv { margin: 14px 0 12px; }
 .ps-payer { width: 100%; }
 .ps-mention { margin: 10px 0 0; font-size: 12.5px; color: var(--mt-doux); text-align: center; }
 .ps-mention a { color: var(--mt-doux); }

@@ -2247,8 +2247,8 @@ export function lobbyView(model: PyChessModel): VNode[] {
             h('div.internalLinks', [
                 h('a.reflist', { attrs: { href: 'https://discord.gg/ctGQa2WJjh', rel: "noopener", target: "_blank" } }, 'Discord'),
                 h('a.reflist', { attrs: { href: 'https://github.com/Hugosabb/matatak', rel: "noopener", target: "_blank" } }, 'Github'),
-                h('a.reflist', { attrs: { href: 'https://www.youtube.com/@matatakgame', rel: "noopener", target: "_blank" } }, 'YouTube'),
-                h('a.reflist', { attrs: { href: 'https://www.instagram.com/matatakgame/', rel: "noopener", target: "_blank" } }, _("Instagram")),
+                h('a.reflist', { attrs: { href: 'https://www.youtube.com/@matatak_org', rel: "noopener", target: "_blank" } }, 'YouTube'),
+                h('a.reflist', { attrs: { href: 'https://www.instagram.com/_matatak/', rel: "noopener", target: "_blank" } }, _("Instagram")),
             ]),
             h('div.internalLinks', [
                 h('span.reflist', 'MATATAK © Synfaunia'),

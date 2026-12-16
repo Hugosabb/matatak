@@ -36,7 +36,7 @@
         <td>{{ c.cree.strftime('%d/%m %H:%M') if c.cree else '' }}</td>
         <td>{{ c.nom }}<br><small>{{ c.email }}{% if c.telephone %} · {{ c.telephone }}{% endif %}</small></td>
         <td>{{ c.articles }}{% if c.code %}<br><small>code {{ c.code }}</small>{% endif %}</td>
-        <td>{{ c.mode }}<br><small>{{ c.relais or c.adresse }}</small></td>
+        <td>{{ c.mode }}<br><small>{{ c.relais }}{% if c.relais and c.adresse %} · {% endif %}{{ c.adresse }}</small>{% if c.avant_noel %}<br><small class="noel{% if c.avant_noel != 'Pas pressé' %} oui{% endif %}">Avant Noël&nbsp;? {{ c.avant_noel }}</small>{% endif %}</td>
         <td>{{ c.total }}</td>
         <td>{{ c.statut_texte }}</td>
         <td>{{ c.etape }}{% if c.suivi %}<br><small>{{ c.suivi }}</small>{% endif %}</td>
@@ -58,7 +58,8 @@
   const montrer = () => {
     const e = form.etape.value;
     form.querySelector('.pour-suivi').hidden = e !== 'expediee';
-    form.querySelector('.pour-texte').hidden = !['retard', 'nouvelle'].includes(e);
+    form.querySelector('.pour-texte').hidden = !{{ etapes_avec_texte | tojson }}.includes(e);
+    form.texte.placeholder = e === 'main_propre' ? 'Le lieu et le moment, par exemple : Rendez-vous samedi, entre 14 h et 17 h, à …' : '';
   };
   form.etape.addEventListener('change', montrer); montrer();
   form.addEventListener('submit', async (e) => {

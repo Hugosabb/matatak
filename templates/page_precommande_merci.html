@@ -16,6 +16,7 @@
 </head>
 <body class="pc">
 {%- set v = "/static/images/background/vitrine" -%}
+{%- set ret = prix.retrait or {} -%}
 <div class="feuilles-cote" aria-hidden="true"></div>
 <nav class="pc-nav">
   <div class="mt-wrap">
@@ -34,19 +35,27 @@
       </div>
       <h1>Merci&nbsp;! <span class="or">MATATAK&nbsp;!</span></h1>
       {%- if commande and commande.statut == "echouee" %}
-      <p>Le paiement n'a pas abouti&nbsp;: rien n'a été prélevé. Vous pouvez réessayer depuis la page de précommande.</p>
+      <p>Le paiement n'a pas abouti&nbsp;: rien n'a été prélevé. Vous pouvez réessayer depuis la page de commande.</p>
       {%- else %}
-      <p>Votre précommande est enregistrée. {% if commande and commande.email %}Un reçu part à <b>{{ commande.email }}</b>.{% else %}Vous recevez un reçu par e-mail.{% endif %}</p>
+      <p>Votre commande est enregistrée. {% if commande and commande.email %}Un reçu part à <b>{{ commande.email }}</b>.{% else %}Vous recevez un reçu par e-mail.{% endif %}</p>
       {%- if lignes %}
       <ul class="recap">
         {%- for l in lignes %}<li>{{ l.n }} × {{ l.nom }}</li>{% endfor %}
       </ul>
       {%- if commande.total is not none %}<p>Total payé&nbsp;: <b>{{ euros(commande.total / 100) }}</b>{% if commande.remise %} (code promo&nbsp;: −{{ euros(commande.remise / 100) }}){% endif %}.</p>{% endif %}
       {%- endif %}
-      {%- if commande and commande.mode_livraison == "retrait" and prix.retrait %}
-      <p>Vous la retirerez gratuitement à la boutique <b>{{ prix.retrait.nom }}</b>, {{ prix.retrait.adresse }}, {{ prix.retrait.code_postal }} {{ prix.retrait.ville }}. Nous vous prévenons dès qu'elle vous y attend ({{ prix.dates.retrait }}).</p>
+      {%- if commande and commande.mode_livraison == "retrait" and ret.nom %}
+      {#- remise en main propre à Caen : le lieu et le moment viendront par e-mail -#}
+      <p><b>{{ ret.nom }}</b>, gratuite. {% if ret.phrase %}{{ ret.phrase }}{% else %}Remise prévue {{ prix.dates.retrait }}.{% endif %}</p>
+      {%- if contact_noel %}
+      <p class="contact-noel">{{ contact_noel }}</p>
+      {%- endif %}
       {%- else %}
       <p>Expédition {{ prix.dates.expedition }} en point relais. Nous vous écrivons à chaque étape&nbsp;: fabrication, arrivée des boîtes, expédition.</p>
+      {%- endif %}
+      {%- if carte_sapin %}
+      {#- pour tous les acheteurs : la carte à imprimer si le jeu est un cadeau (Hugo, 14/12) -#}
+      <p class="carte-sapin"><a href="{{ carte_sapin }}" target="_blank" rel="noopener">Imprimez la carte à glisser sous le sapin</a></p>
       {%- endif %}
       {%- endif %}
       <div class="actions">

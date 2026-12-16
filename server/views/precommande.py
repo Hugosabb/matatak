@@ -1,8 +1,10 @@
 import json
+import re
 from pathlib import Path
 
 import aiohttp_jinja2
 from aiohttp import web
+from markupsafe import Markup
 
 import boutique
 import relais
@@ -73,6 +75,57 @@ def euros(montant):
     return ("%.2f €" % montant).replace(".", ",")
 
 
+def prix_pour_la_page(prix: dict) -> str:
+    """Ce que le script du panier lit (precommande.js, precommande-simple.js) : les prix et la livraison, rien d'autre.
+
+    precommande.json contient aussi des notes internes (santé d'une fournisseuse, dates non confirmées) et les codes
+    promo (ceux de la newsletter, donnés contre l'e-mail, et ceux des créateurs) : ils n'ont pas à être dans la page.
+    """
+    liv = prix.get("livraison") or {}
+    return json.dumps(
+        {
+            "jeu": prix.get("jeu"),
+            "packs": prix.get("packs"),
+            "extension": prix.get("extension"),
+            "extensions_dispo": prix.get("extensions_dispo", True),
+            "livraison": {"prix": liv.get("prix"), "offerte_des": liv.get("offerte_des")},
+        }
+    )
+
+
+def phrase_contact_noel(prix: dict) -> Markup:
+    """« Un cadeau pour Noël ? Écrivez-nous à … ou sur Instagram … » avec des liens ; vide sans moyen de contact."""
+    morceaux = []
+    for moyen, valeur in boutique.contact_noel(prix):
+        if moyen == "courriel":
+            morceaux.append(Markup('à <a href="mailto:{0}">{0}</a>').format(valeur))
+        elif moyen == "instagram":
+            morceaux.append(
+                Markup(
+                    'sur Instagram <a href="https://www.instagram.com/{0}/" target="_blank" '
+                    'rel="noopener">@{0}</a>'
+                ).format(valeur)
+            )
+        else:
+            lien = "sms:" + re.sub(r"[^0-9+]", "", valeur)
+            morceaux.append(Markup('par SMS au <a href="{0}">{1}</a>').format(lien, valeur))
+    if not morceaux:
+        return Markup("")
+    liste = morceaux[-1]
+    if len(morceaux) > 1:
+        liste = Markup(", ").join(morceaux[:-1]) + Markup(" ou ") + liste
+    return Markup("Un cadeau pour Noël&nbsp;? Écrivez-nous ") + liste + Markup(".")
+
+
+def _contact(prix: dict) -> dict:
+    """Où nous écrire pour un cadeau de Noël (rien s'il n'y a aucun moyen) et carte du sapin à imprimer (pas de
+    lien si vide)."""
+    return {
+        "contact_noel": phrase_contact_noel(prix),
+        "carte_sapin": prix.get("carte_sapin") or "",
+    }
+
+
 def _prix():
     # Prix et conditions : fichier privé (dépôt site-prive, copié par outils/assets-depuis-jeu.sh), pas dans ce dépôt
     try:
@@ -102,9 +155,9 @@ async def precommande(request):
     }
     return {
         "lang": LOCALE.get(),
-        "title": "Précommander MATATAK",
+        "title": "Commander MATATAK",
         "prix": prix,
-        "prix_json": json.dumps(prix),
+        "prix_json": prix_pour_la_page(prix),
         "offres": offres,
         "saisons": SAISONS,
         "extensions": _extensions(),
@@ -116,6 +169,7 @@ async def precommande(request):
         "consentement": boutique.CONSENTEMENT,
         "consentement_prevenir": boutique.CONSENTEMENT_PREVENIR,
         "annule": "annule" in request.query,
+        **_contact(prix),
     }
 
 
@@ -125,11 +179,12 @@ async def simple(request):
     prix = _prix()
     return {
         "lang": LOCALE.get(),
-        "title": "Précommander MATATAK",
+        "title": "Commander MATATAK",
         "prix": prix,
-        "prix_json": json.dumps(prix),
+        "prix_json": prix_pour_la_page(prix),
         "euros": euros,
         "relais_actif": relais.actif(),
+        **_contact(prix),
     }
 
 
@@ -160,4 +215,5 @@ async def merci(request):
         "commande": commande,
         "lignes": lignes,
         "euros": euros,
+        **_contact(prix),
     }
