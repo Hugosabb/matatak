@@ -54,7 +54,7 @@
       {#- express pour Noël (Hugo, 16/12) -#}
       <p><b>{{ prix.express.nom }}</b>. {{ prix.express.phrase }}</p>
       {%- else %}
-      <p>Expédition {{ prix.dates.expedition }} en point relais. Nous vous écrivons à chaque étape&nbsp;: fabrication, arrivée des boîtes, expédition.</p>
+      <p>{% if prix.livraison.phrase %}Point relais&nbsp;: {{ prix.livraison.phrase[:1] | lower }}{{ prix.livraison.phrase[1:] }}{% else %}Expédition {{ prix.dates.expedition }} en point relais.{% endif %} Nous vous écrivons quand le colis part, avec son numéro de suivi.</p>
       {%- endif %}
       {%- if carte_sapin %}
       {#- pour tous les acheteurs : la carte à imprimer si le jeu est un cadeau (Hugo, 14/12) -#}

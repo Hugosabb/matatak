@@ -110,10 +110,10 @@ def express_ouvert(prix: dict, maintenant: datetime | None = None) -> dict | Non
 
 
 def date_prevue(prix: dict, mode: str) -> str:
-    """Quand le client aura son jeu, tel qu'on l'écrit après « expédition » ou « remise » (« début janvier 2027 »).
+    """Quand le client aura son jeu, tel qu'on l'écrit après « expédition » ou « remise » (« le mardi 22 décembre »).
 
     Point relais : `dates.expedition` ; remise en main propre : `dates.retrait` (precommande.json, site-prive).
-    Jamais « avant Noël » : la date de fabrication n'est pas sûre (Hugo, 14/12 : envoi annoncé début janvier).
+    Jamais « avant Noël » (Hugo, 14/12) ; 16/12 : boîtes à Caen le 21, tout part le mardi 22 décembre.
     """
     if mode == "express":
         return (prix.get("express") or {}).get("expedition") or ""
@@ -501,6 +501,9 @@ async def creer_session(
                 % ((prix.get("express") or {}).get("phrase") or "")
             ).strip()
         )
+    elif (prix.get("livraison") or {}).get("phrase"):
+        # « Commande : point relais. Expédié le mardi 22 décembre, livré en 2 à 4 jours ouvrés. »
+        message.append("Commande : point relais. %s" % prix["livraison"]["phrase"])
     elif quand:
         message.append("Commande : expédition %s. Vous recevrez un e-mail à chaque étape." % quand)
     if message:

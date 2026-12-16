@@ -260,6 +260,29 @@ class ExpressTestCase(AioHTTPTestCase):
         self.assertNotIn('value="express"', page)
         self.assertIn('"express": null', page)
 
+    async def test_delai_du_point_relais_annonce(self):
+        """16/12 (Hugo) : tout part le mardi 22 décembre ; le délai du relais est dit au paiement et par e-mail."""
+        phrase = "Expédié le mardi 22 décembre, livré en 2 à 4 jours ouvrés."
+        prix = {**PRIX_EXPRESS, "livraison": {**PRIX["livraison"], "phrase": phrase}}
+        appels = []
+        with (
+            mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": "sk_test_essai"}),
+            mock.patch.object(boutique, "lire_prix", lambda: prix),
+            mock.patch.object(boutique, "stripe", faux_stripe(appels=appels)),
+        ):
+            await self.client.post(
+                "/precommande/paiement", json={"panier": [{"cle": "jeu", "n": 1}], "cgv": True}
+            )
+            page = await (await self.client.get("/precommande")).text()
+        self.assertEqual(
+            appels[-1][2]["custom_text"]["submit"]["message"], "Commande : point relais. " + phrase
+        )
+        self.assertIn("<small>" + phrase + "</small>", page)
+        commande = boutique.commande_depuis_session(session_payee())
+        commande["_id"] = "cs_test_abcdefgh"
+        texte = courriels.confirmation(commande, prix).get_body(preferencelist=("plain",))
+        self.assertIn(phrase + " Nous vous écrivons quand le colis part", texte.get_content())
+
     def test_confirmation_express(self):
         session = session_payee(
             metadata={"panier": "jeu*1", "origine": "precommande", "livraison": "express"}

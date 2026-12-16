@@ -231,7 +231,7 @@
           <input type="radio" name="livraison" value="relais" checked>
           <span class="carte-mode">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>
-            <span class="texte-mode"><b>Point relais {{ liv.mode | replace("Relais", "") | trim }}</b><small>{{ liv.zone }}, expédié par nos soins</small></span>
+            <span class="texte-mode"><b>Point relais {{ liv.mode | replace("Relais", "") | trim }}</b><small>{% if liv.phrase %}{{ liv.phrase }}{% else %}{{ liv.zone }}, expédié par nos soins{% endif %}</small></span>
             <span class="prix-mode" data-prix-relais>{{ euros(liv.prix) }}</span>
           </span>
         </label>

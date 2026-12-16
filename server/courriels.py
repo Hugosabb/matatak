@@ -233,10 +233,9 @@ def confirmation(commande: dict, prix: dict) -> EmailMessage:
             express.get("phrase") or "Expédition %s." % quand
         )
     else:
-        prevu = (
-            "Expédition prévue : %s. Nous vous écrivons à chaque étape : fabrication, expédition, "
-            "livraison." % quand
-        )
+        # « Expédié le mardi 22 décembre, livré en 2 à 4 jours ouvrés. » (`livraison.phrase`, Hugo, 16/12)
+        phrase = (prix.get("livraison") or {}).get("phrase") or "Expédition prévue : %s." % quand
+        prevu = phrase + " Nous vous écrivons quand le colis part, avec son numéro de suivi."
     paragraphes = [
         "Bonjour %s," % (commande.get("nom") or ""),
         "Merci pour votre commande de MATATAK ! Elle est bien enregistrée et payée.",
