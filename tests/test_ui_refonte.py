@@ -55,6 +55,22 @@ class PagesTestCase(AioHTTPTestCase):
                 user.remove_task.cancel()
         await self.client.close()
 
+    async def test_vitrine_avec_parametres_de_suivi(self):
+        """Le lien d'Instagram (?utm_source=ig…) ou de Facebook (?fbclid=…) mène à la vitrine, pas à /jouer
+        (bug du 16/12/2026) ; les anciens liens du salon (/?ai, /?fen=…) vont toujours à /jouer."""
+        for suivi in (
+            "/?utm_source=ig&utm_medium=social&utm_content=link_in_bio",
+            "/?fbclid=IwAR0abc",
+            "/?igshid=abc",
+        ):
+            resp = await self.client.request("GET", suivi, allow_redirects=False)
+            self.assertEqual(resp.status, 200, suivi)
+            self.assertIn("vitrine.css", await resp.text(), suivi)
+        for salon in ("/?ai=3", "/?auto_ai=2&variant=matatakmini", "/?fen=abc", "/?ai"):
+            resp = await self.client.request("GET", salon, allow_redirects=False)
+            self.assertEqual(resp.status, 302, salon)
+            self.assertEqual(resp.headers["Location"], "/jouer?" + salon[2:], salon)
+
     async def test_vitrine(self):
         """/ est la vitrine : rapide (pas d'invité créé), crédits à jour, liens vers /jouer."""
         debut = time.monotonic()
@@ -252,7 +268,9 @@ class PagesTestCase(AioHTTPTestCase):
         # L'image d'aperçu était celle du fork, et son adresse était relative sur la page d'accueil.
         for page in ("/", "/jouer"):
             html = await (await self.client.request("GET", page)).text()
-            self.assertRegex(html, r'og:image" content="https?://[^"]+/static/favicon/og-image\.png')
+            self.assertRegex(
+                html, r'og:image" content="https?://[^"]+/static/favicon/og-image\.png'
+            )
 
     async def test_manifest_a_une_icone_512_adaptable(self):
         resp = await self.client.request("GET", "/manifest.json")
