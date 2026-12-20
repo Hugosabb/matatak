@@ -219,7 +219,8 @@ def confirmation(commande: dict, prix: dict) -> EmailMessage:
     """Confirmation de commande, avec les CGV en pièce jointe (support durable)."""
     retrait = commande.get("mode_livraison") == "retrait"
     quand = (
-        boutique.date_prevue(prix, commande.get("mode_livraison") or "relais") or "dès que possible"
+        boutique.date_prevue(prix, commande.get("mode_livraison") or "relais", commande.get("cree"))
+        or "dès que possible"
     )
     if retrait:
         # « Début janvier, peut-être avant Noël : nous vous écrivons dans les prochains jours… » (precommande.json)
@@ -227,8 +228,9 @@ def confirmation(commande: dict, prix: dict) -> EmailMessage:
             "Nous vous écrivons pour convenir d'un lieu et d'un moment."
         )
     elif commande.get("mode_livraison") == "express":
-        # express pour Noël (Hugo, 16/12) : « Expédié le mardi 22 décembre, livré en 24 h… » (precommande.json)
-        express = prix.get("express") or {}
+        # express pour Noël (Hugo, 16/12) : « Expédié le mardi 22 décembre, livré le mercredi 23… » (precommande.json),
+        # selon la vague de l'heure de la commande (Hugo, 20/12)
+        express = boutique.express_du_moment(prix, commande.get("cree"))
         prevu = "Livraison express. %s Nous vous écrivons dès que le colis part." % (
             express.get("phrase") or "Expédition %s." % quand
         )

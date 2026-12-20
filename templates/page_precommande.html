@@ -241,8 +241,8 @@
           <input type="radio" name="livraison" value="express">
           <span class="carte-mode">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
-            <span class="texte-mode"><b>{{ express.nom }}</b><small>{{ express.phrase }}{% if express.fin_texte %} Commandez avant le {{ express.fin_texte }}.{% endif %}</small></span>
-            <span class="prix-mode">{{ euros(express.prix) }}</span>
+            <span class="texte-mode"><b>{{ express.nom }}</b><small>{{ express.phrase }}{% if express.limite_texte or express.fin_texte %} Commandez avant le {{ express.limite_texte or express.fin_texte }}.{% endif %}{% if express_offerte %} <b class="offerte-express">{{ express_offerte.texte }}</b>{% endif %}</small></span>
+            <span class="prix-mode" data-prix-express>{{ euros(express.prix) }}</span>
           </span>
         </label>
         {%- endif %}
@@ -320,7 +320,7 @@
           {%- if ret.nom %} {{ ret.nom }}, gratuite. {% if ret.phrase %}{{ ret.phrase }}{% else %}Remise prévue {{ prix.dates.retrait }}.{% endif %}{% if contact_noel %} <span class="contact-noel">{{ contact_noel }}</span>{% endif %}{% endif %}
           {%- if prix.dates.cadeau %} {{ prix.dates.cadeau }}{% endif %}
           Nous vous écrivons quand le colis part, avec son numéro de suivi.</p></details>
-        <details><summary>Combien coûte la livraison&nbsp;?</summary><p>{{ euros(liv.prix) }} en point relais {{ liv.mode | replace("Relais", "") | trim }}, offerte dès {{ euros(liv.offerte_des) }} d'achat.{% if express %} Livraison express&nbsp;: {{ euros(express.prix) }}, jusqu'au {{ express.fin_texte }}.{% endif %} Nous livrons en {{ liv.zone }}.{% if not relais_actif %} Nous expédions au point relais le plus proche de l'adresse que vous donnez au paiement, ou à celui que vous nous indiquez.{% endif %}{% if ret.nom %} Vous pouvez aussi choisir la remise en main propre à {{ ret.ville }}, gratuite&nbsp;: nous vous écrivons pour convenir d'un lieu et d'un moment.{% endif %}</p></details>
+        <details><summary>Combien coûte la livraison&nbsp;?</summary><p>{{ euros(liv.prix) }} en point relais {{ liv.mode | replace("Relais", "") | trim }}, offerte dès {{ euros(liv.offerte_des) }} d'achat.{% if express %} Livraison express&nbsp;: {{ euros(express.prix) }}, jusqu'au {{ express.fin_texte }}{% if express_offerte %} ({{ express_offerte.texte[:1] | lower }}{{ express_offerte.texte[1:] | replace(".", "") }}){% endif %}.{% endif %} Nous livrons en {{ liv.zone }}.{% if not relais_actif %} Nous expédions au point relais le plus proche de l'adresse que vous donnez au paiement, ou à celui que vous nous indiquez.{% endif %}{% if ret.nom %} Vous pouvez aussi choisir la remise en main propre à {{ ret.ville }}, gratuite&nbsp;: nous vous écrivons pour convenir d'un lieu et d'un moment.{% endif %}</p></details>
         <details><summary>J'ai un code promo</summary><p>Tapez-le dans votre panier, dans le champ «&nbsp;Code promo&nbsp;», juste avant de payer.</p></details>
         <details><summary>Puis-je changer d'avis&nbsp;?</summary><p>Oui, sans avoir à vous justifier&nbsp;: dès la commande et jusqu'à 14 jours après la réception, prévenez-nous à <a href="mailto:contact@matatak.org">contact@matatak.org</a>. Renvoyez-nous ensuite le jeu dans les 14 jours (frais de retour à votre charge){% if ret.nom %} ou rapportez-le-nous en main propre à Caen{% endif %}. Nous vous remboursons tout, livraison comprise, au plus tard 14 jours après votre message (une fois le jeu revenu ou son envoi prouvé). Le détail est dans les <a href="/cgv">conditions générales de vente</a>, article 9.</p></details>
         <details><summary>Que contient une extension&nbsp;?</summary><p>24 cartes&nbsp;: de nouveaux Personnages et le Biome de sa Saison. Il faut le jeu pour y jouer.{% if not ext_dispo %} Les 4 extensions sortent {{ prix.extensions_sortie }}.{% endif %}</p></details>

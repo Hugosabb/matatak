@@ -106,17 +106,78 @@ def express_ouvert(prix: dict, maintenant: datetime | None = None) -> dict | Non
         fin = fin.replace(tzinfo=ZoneInfo("Europe/Paris"))
     if (maintenant or datetime.now(timezone.utc)) >= fin:
         return None
-    return express
+    return express_du_moment(prix, maintenant)
 
 
-def date_prevue(prix: dict, mode: str) -> str:
+def express_du_moment(prix: dict, quand: datetime | None = None) -> dict:
+    """L'express tel qu'on l'annonce à `quand` (maintenant par défaut, ou l'heure d'une commande).
+
+    Hugo, 20/12 : deux vagues (`express.vagues` de precommande.json) : commandes jusqu'au lundi 21 à 18 h expédiées
+    le mardi 22 et livrées le 23, puis jusqu'au mardi 22 à 18 h expédiées le mercredi 23 et livrées le 24. La
+    première vague dont la `fin` n'est pas passée complète le bloc `express` (`phrase`, `expedition`,
+    `limite_texte`, `etiquette`) ; après la dernière, on garde la dernière (commande payée juste après la fin).
+    La `fin` du bloc reste celle de l'express tout entier.
+    """
+    express = dict(prix.get("express") or {})
+    vagues = express.pop("vagues", None) or []
+    if not vagues:
+        return express
+    moment = quand or datetime.now(timezone.utc)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)  # dates lues dans MongoDB : UTC sans fuseau
+    choisie = vagues[-1]
+    for vague in vagues:
+        try:
+            fin = datetime.fromisoformat(str(vague.get("fin") or ""))
+        except ValueError:
+            continue
+        if fin.tzinfo is None:
+            fin = fin.replace(tzinfo=ZoneInfo("Europe/Paris"))
+        if moment < fin:
+            choisie = vague
+            break
+    return {**express, **{k: v for k, v in choisie.items() if k != "fin"}}
+
+
+def _instant(texte) -> datetime | None:
+    """Date et heure ISO de precommande.json ; sans fuseau, heure de Paris ; None si illisible."""
+    try:
+        moment = datetime.fromisoformat(str(texte or ""))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=ZoneInfo("Europe/Paris"))
+
+
+def express_offerte(prix: dict, maintenant: datetime | None = None) -> dict | None:
+    """L'offre « express offert dès N jeux » (`express.offerte` de precommande.json) si elle court, sinon None.
+
+    Hugo, 20/12 : offre courte, le lundi 21 décembre, « livraison offerte dès 2 jeux, même en express » (le point
+    relais l'est déjà dès 49 €). Court de `debut` (facultatif) à `fin` exclue ; `jeux` = nombre de jeux du panier.
+    """
+    offre = (prix.get("express") or {}).get("offerte") or {}
+    if not offre.get("jeux"):
+        return None
+    moment = maintenant or datetime.now(timezone.utc)
+    debut, fin = _instant(offre.get("debut")), _instant(offre.get("fin"))
+    if fin is None or moment >= fin or (offre.get("debut") and (debut is None or moment < debut)):
+        return None
+    return offre
+
+
+def nombre_de_jeux(panier) -> int:
+    """Les jeux d'un panier [(clé, n)] : L'Essentiel et les packs (chacun contient un jeu), pas les extensions."""
+    return sum(n for cle, n in panier if cle in ("jeu", "quatre") or cle.startswith("deux:"))
+
+
+def date_prevue(prix: dict, mode: str, quand: datetime | None = None) -> str:
     """Quand le client aura son jeu, tel qu'on l'écrit après « expédition » ou « remise » (« le mardi 22 décembre »).
 
     Point relais : `dates.expedition` ; remise en main propre : `dates.retrait` (precommande.json, site-prive).
     Jamais « avant Noël » (Hugo, 14/12) ; 16/12 : boîtes à Caen le 21, tout part le mardi 22 décembre.
+    Express : selon sa vague à `quand` (heure de la commande, maintenant par défaut ; Hugo, 20/12).
     """
     if mode == "express":
-        return (prix.get("express") or {}).get("expedition") or ""
+        return express_du_moment(prix, quand).get("expedition") or ""
     dates = prix.get("dates") or {}
     return dates.get("retrait" if mode == "retrait" else "expedition") or ""
 
@@ -385,10 +446,16 @@ async def creer_session(
         nom = "%s · gratuit" % retrait.get("nom", "Remise en main propre")
         montant, etiquette = 0, "retrait"
     elif mode == "express":
-        # toujours payante, même au-dessus du seuil de la livraison offerte (Hugo, 16/12)
+        # payante même au-dessus du seuil de la livraison offerte (Hugo, 16/12), sauf pendant l'offre « offerte
+        # dès 2 jeux » (Hugo, 20/12 : le lundi 21 décembre)
         express = prix.get("express") or {}
         nom = express.get("nom") or "Chronopost express"
-        montant, etiquette = centimes(express["prix"]), "express"
+        offre = express_offerte(prix)
+        if offre and nombre_de_jeux(panier) >= int(offre["jeux"]):
+            nom, montant = nom + " : offerte", 0
+        else:
+            montant = centimes(express["prix"])
+        etiquette = "express"
     else:
         offerte = articles >= centimes(liv["offerte_des"])
         nom = liv["mode"] + (" : offerte" if offerte else "")
@@ -499,8 +566,7 @@ async def creer_session(
     elif mode == "express":
         message.append(
             (
-                "Commande : livraison express. %s"
-                % ((prix.get("express") or {}).get("phrase") or "")
+                "Commande : livraison express. %s" % (express_du_moment(prix).get("phrase") or "")
             ).strip()
         )
     elif (prix.get("livraison") or {}).get("phrase"):

@@ -179,7 +179,11 @@
         const express = mode === 'express' && prix.express ? prix.express : null;
         if (blocRelais) blocRelais.hidden = retrait || panier.size === 0;
         const offert = !express && articles >= liv.offerte_des;
-        const port = vide || retrait ? 0 : express ? express.prix : offert ? 0 : liv.prix;
+        // express offert dès N jeux pendant l'offre courte (Hugo, 20/12 : le lundi 21 décembre)
+        let jeuxPanier = 0;
+        for (const [cle, n] of panier) if (cle === 'jeu' || cle === 'quatre' || cle.startsWith('deux:')) jeuxPanier += n;
+        const expressOffert = Boolean(prix.express && prix.express.offerte_des_jeux && jeuxPanier >= prix.express.offerte_des_jeux);
+        const port = vide || retrait ? 0 : express ? (expressOffert ? 0 : express.prix) : offert ? 0 : liv.prix;
 
         document.querySelectorAll('.compteur').forEach((c) => {
             const n = panier.get(c.dataset.cle) || 0;
@@ -195,8 +199,14 @@
         carte.querySelector('.sous-total span:last-child').textContent = euros(articles);
         const libelle = carte.querySelector('.port span:first-child');
         libelle.textContent = retrait ? libelle.dataset.retrait : express ? libelle.dataset.express : libelle.dataset.relais;
-        carte.querySelector('.port span:last-child').textContent = retrait ? 'Gratuit' : offert ? 'Offerte' : euros(port);
-        carte.querySelector('.port').classList.toggle('offerte', (offert || retrait) && !vide);
+        const portOffert = offert || (Boolean(express) && expressOffert);
+        carte.querySelector('.port span:last-child').textContent = retrait ? 'Gratuit' : portOffert ? 'Offerte' : euros(port);
+        carte.querySelector('.port').classList.toggle('offerte', (portOffert || retrait) && !vide);
+        const prixExpress = carte.querySelector('[data-prix-express]');
+        if (prixExpress && prix.express) {
+            prixExpress.textContent = expressOffert ? 'Offerte' : euros(prix.express.prix);
+            prixExpress.classList.toggle('gratuit', expressOffert);
+        }
         const prixRelais = carte.querySelector('[data-prix-relais]');
         if (prixRelais) {
             const relaisOffert = articles >= liv.offerte_des;

@@ -83,6 +83,7 @@ def prix_pour_la_page(prix: dict) -> str:
     """
     liv = prix.get("livraison") or {}
     express = boutique.express_ouvert(prix)
+    offre = boutique.express_offerte(prix) if express else None
     return json.dumps(
         {
             "jeu": prix.get("jeu"),
@@ -91,7 +92,12 @@ def prix_pour_la_page(prix: dict) -> str:
             "extensions_dispo": prix.get("extensions_dispo", True),
             "livraison": {"prix": liv.get("prix"), "offerte_des": liv.get("offerte_des")},
             # express pour Noël (Hugo, 16/12) : toujours payant, absent après sa date limite
-            "express": {"prix": express["prix"]} if express else None,
+            # 20/12 : offert dès `offerte_des_jeux` jeux pendant l'offre courte (le serveur refait le calcul)
+            "express": (
+                {"prix": express["prix"], "offerte_des_jeux": int(offre["jeux"]) if offre else 0}
+                if express
+                else None
+            ),
         }
     )
 
@@ -169,6 +175,7 @@ async def precommande(request):
         "ext_dispo": boutique.extensions_dispo(prix),
         "relais_actif": relais.actif(),
         "express": boutique.express_ouvert(prix),
+        "express_offerte": boutique.express_offerte(prix),
         "offre": boutique.offre_newsletter(prix),
         "consentement": boutique.CONSENTEMENT,
         "consentement_prevenir": boutique.CONSENTEMENT_PREVENIR,
@@ -217,6 +224,12 @@ async def merci(request):
         "title": "Merci ! · MATATAK",
         "prix": prix,
         "commande": commande,
+        # express : la phrase de la vague de la commande (Hugo, 20/12 : livrée le 23 ou le 24)
+        "express_commande": (
+            boutique.express_du_moment(prix, commande.get("cree"))
+            if commande and commande.get("mode_livraison") == "express"
+            else None
+        ),
         "lignes": lignes,
         "euros": euros,
         **_contact(prix),

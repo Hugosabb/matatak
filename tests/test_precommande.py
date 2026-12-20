@@ -187,6 +187,31 @@ EXPRESS = {
 }
 PRIX_EXPRESS = {**PRIX, "express": EXPRESS}
 PRIX_EXPRESS_FINI = {**PRIX, "express": {**EXPRESS, "fin": "2020-12-21T12:00:00+01:00"}}
+VAGUES = [
+    {
+        "fin": "2026-12-21T18:00:00+01:00",
+        "limite_texte": "lundi 21 décembre à 18 h",
+        "expedition": "le mardi 22 décembre",
+        "phrase": "Expédié le mardi 22 décembre, livré le mercredi 23 en point relais.",
+        "etiquette": "envoi mar. 22/12",
+    },
+    {
+        "fin": "2026-12-22T18:00:00+01:00",
+        "limite_texte": "mardi 22 décembre à 18 h",
+        "expedition": "le mercredi 23 décembre",
+        "phrase": "Expédié le mercredi 23 décembre, livré le jeudi 24 en point relais.",
+        "etiquette": "envoi mer. 23/12",
+    },
+]
+PRIX_EXPRESS_VAGUES = {
+    **PRIX,
+    "express": {
+        **EXPRESS,
+        "fin": "2026-12-22T18:00:00+01:00",
+        "fin_texte": "mardi 22 décembre à 18 h",
+        "vagues": VAGUES,
+    },
+}
 
 
 class ExpressTestCase(AioHTTPTestCase):
@@ -240,6 +265,57 @@ class ExpressTestCase(AioHTTPTestCase):
             params["custom_text"]["submit"]["message"],
         )
 
+    async def test_express_offert_des_deux_jeux(self):
+        """20/12 (Hugo) : le lundi 21, l'express est offert dès 2 jeux ; à 1 jeu ou après l'offre, il est payant."""
+        offre = {"jeux": 2, "fin": "2099-12-22T00:00:00+01:00", "texte": "Offerte dès 2 jeux."}
+        prix = {**PRIX, "express": {**EXPRESS, "offerte": offre}}
+        finie = {
+            **PRIX,
+            "express": {**EXPRESS, "offerte": {**offre, "fin": "2020-12-22T00:00:00+01:00"}},
+        }
+        for prix_, lignes, montant in (
+            (prix, [{"cle": "jeu", "n": 2}], 0),
+            (prix, [{"cle": "jeu", "n": 1}, {"cle": "quatre", "n": 1}], 0),
+            (prix, [{"cle": "jeu", "n": 1}], 790),
+            (finie, [{"cle": "jeu", "n": 2}], 790),
+        ):
+            appels = []
+            rep = await self.payer(prix_, lignes, appels)
+            self.assertEqual(rep.status, 200)
+            livraison = appels[-1][2]["shipping_options"][0]["shipping_rate_data"]
+            self.assertEqual(livraison["fixed_amount"]["amount"], montant, lignes)
+            self.assertEqual(livraison["display_name"].endswith(" : offerte"), montant == 0)
+        with mock.patch.object(boutique, "lire_prix", lambda: prix):
+            page = await (await self.client.get("/precommande")).text()
+        self.assertIn('"offerte_des_jeux": 2', page)
+        self.assertIn('<b class="offerte-express">Offerte dès 2 jeux.</b>', page)
+        with mock.patch.object(boutique, "lire_prix", lambda: finie):
+            page = await (await self.client.get("/precommande")).text()
+        self.assertIn('"offerte_des_jeux": 0', page)
+        self.assertNotIn("offerte-express", page)
+
+    def test_offre_express_debut_et_nombre_de_jeux(self):
+        from datetime import datetime, timezone
+
+        offre = {
+            "jeux": 2,
+            "debut": "2026-12-21T00:00:00+01:00",
+            "fin": "2026-12-22T00:00:00+01:00",
+        }
+        prix = {**PRIX, "express": {**EXPRESS, "offerte": offre}}
+        dimanche = datetime(2026, 12, 20, 22, 59, tzinfo=timezone.utc)
+        lundi = datetime(2026, 12, 20, 23, 0, tzinfo=timezone.utc)  # minuit à Paris
+        lundi_soir = datetime(2026, 12, 21, 22, 59, tzinfo=timezone.utc)
+        mardi = datetime(2026, 12, 21, 23, 0, tzinfo=timezone.utc)
+        self.assertIsNone(boutique.express_offerte(prix, dimanche))
+        self.assertTrue(boutique.express_offerte(prix, lundi))
+        self.assertTrue(boutique.express_offerte(prix, lundi_soir))
+        self.assertIsNone(boutique.express_offerte(prix, mardi))
+        self.assertIsNone(boutique.express_offerte(PRIX_EXPRESS, lundi))
+        self.assertEqual(
+            boutique.nombre_de_jeux([("jeu", 1), ("deux:ete,hiver", 1), ("ext:ete", 3)]), 2
+        )
+
     async def test_express_refuse_apres_la_date_limite(self):
         appels = []
         rep = await self.payer(PRIX_EXPRESS_FINI, [{"cle": "jeu", "n": 1}], appels)
@@ -254,11 +330,31 @@ class ExpressTestCase(AioHTTPTestCase):
             page = await (await self.client.get("/precommande")).text()
         self.assertIn('value="express"', page)
         self.assertIn("Commandez avant le lundi 21 décembre à midi.", page)
-        self.assertIn('"express": {"prix": 7.9}', page)
+        self.assertIn('"express": {"prix": 7.9, "offerte_des_jeux": 0}', page)
         with mock.patch.object(boutique, "lire_prix", lambda: PRIX_EXPRESS_FINI):
             page = await (await self.client.get("/precommande")).text()
         self.assertNotIn('value="express"', page)
         self.assertIn('"express": null', page)
+
+    async def test_page_selon_la_vague(self):
+        from datetime import datetime, timezone
+
+        vrai = boutique.express_ouvert
+        for maintenant, texte in (
+            (datetime(2026, 12, 21, 9, 0, tzinfo=timezone.utc), VAGUES[0]),
+            (datetime(2026, 12, 22, 9, 0, tzinfo=timezone.utc), VAGUES[1]),
+        ):
+            with (
+                mock.patch.object(boutique, "lire_prix", lambda: PRIX_EXPRESS_VAGUES),
+                mock.patch.object(
+                    boutique, "express_ouvert", lambda prix, m=None, t=maintenant: vrai(prix, t)
+                ),
+            ):
+                page = await (await self.client.get("/precommande")).text()
+            self.assertIn(
+                "%s Commandez avant le %s." % (texte["phrase"], texte["limite_texte"]), page
+            )
+            self.assertIn("jusqu'au mardi 22 décembre à 18 h.", page)  # FAQ : fin de tout l'express
 
     async def test_delai_du_point_relais_annonce(self):
         """16/12 (Hugo) : tout part le mardi 22 décembre ; le délai du relais est dit au paiement et par e-mail."""
@@ -293,7 +389,56 @@ class ExpressTestCase(AioHTTPTestCase):
         texte = texte.get_content()
         self.assertIn("Livraison express. Expédié le mardi 22 décembre", texte)
         self.assertNotIn("début janvier", texte)
-        self.assertEqual(commandes._ligne(commande)["mode"], "EXPRESS (22/12)")
+        self.assertEqual(commandes._ligne(commande, PRIX_EXPRESS)["mode"], "EXPRESS (22/12)")
+
+    def test_deux_vagues(self):
+        """20/12 (Hugo) : jusqu'au lundi 21 à 18 h, envoi le 22 (livré le 23) ; jusqu'au mardi 22 à 18 h, envoi le 23."""
+        from datetime import datetime, timezone
+
+        prix = PRIX_EXPRESS_VAGUES
+        lundi_17h59 = datetime(2026, 12, 21, 16, 59, tzinfo=timezone.utc)
+        lundi_18h = datetime(2026, 12, 21, 17, 0, tzinfo=timezone.utc)
+        mardi_18h = datetime(2026, 12, 22, 17, 0, tzinfo=timezone.utc)
+        premiere = boutique.express_ouvert(prix, lundi_17h59)
+        self.assertEqual(premiere["phrase"], VAGUES[0]["phrase"])
+        self.assertEqual(premiere["limite_texte"], "lundi 21 décembre à 18 h")
+        self.assertEqual(
+            premiere["fin"], "2026-12-22T18:00:00+01:00"
+        )  # la fin de tout l'express reste
+        self.assertNotIn("vagues", premiere)
+        seconde = boutique.express_ouvert(prix, lundi_18h)
+        self.assertEqual(seconde["phrase"], VAGUES[1]["phrase"])
+        self.assertEqual(
+            boutique.date_prevue(prix, "express", lundi_18h), "le mercredi 23 décembre"
+        )
+        self.assertEqual(boutique.date_prevue(prix, "express", lundi_17h59), "le mardi 22 décembre")
+        self.assertIsNone(boutique.express_ouvert(prix, mardi_18h))
+        # une commande payée juste après la fin garde la dernière vague ; date de MongoDB sans fuseau = UTC
+        self.assertEqual(boutique.express_du_moment(prix, mardi_18h)["phrase"], VAGUES[1]["phrase"])
+        self.assertEqual(
+            boutique.express_du_moment(prix, datetime(2026, 12, 21, 16, 59))["phrase"],
+            VAGUES[0]["phrase"],
+        )
+        # sans vagues : le bloc tel quel
+        self.assertEqual(boutique.express_du_moment(PRIX_EXPRESS), EXPRESS)
+
+    def test_confirmation_et_commandes_selon_la_vague(self):
+        from datetime import datetime
+
+        session = session_payee(
+            metadata={"panier": "jeu*1", "origine": "precommande", "livraison": "express"}
+        )
+        commande = boutique.commande_depuis_session(session)
+        commande["_id"] = "cs_test_abcdefgh"
+        for cree, phrase, etiquette in (
+            (datetime(2026, 12, 21, 10, 0), VAGUES[0]["phrase"], "EXPRESS (envoi mar. 22/12)"),
+            (datetime(2026, 12, 22, 9, 0), VAGUES[1]["phrase"], "EXPRESS (envoi mer. 23/12)"),
+        ):
+            commande["cree"] = cree
+            texte = courriels.confirmation(commande, PRIX_EXPRESS_VAGUES)
+            texte = texte.get_body(preferencelist=("plain",)).get_content()
+            self.assertIn("Livraison express. " + phrase, texte)
+            self.assertEqual(commandes._ligne(commande, PRIX_EXPRESS_VAGUES)["mode"], etiquette)
 
 
 class PrecommandeTestCase(AioHTTPTestCase):

@@ -64,7 +64,7 @@ async def _admin(request):
     return user, context
 
 
-def _ligne(c: dict) -> dict:
+def _ligne(c: dict, prix: dict | None = None) -> dict:
     a = c.get("adresse") or {}
     relais = c.get("relais") or {}
     return {
@@ -78,9 +78,17 @@ def _ligne(c: dict) -> dict:
             "%d × %s" % (x.get("n", 1), courriels.nom_article(x.get("cle", "")))
             for x in c.get("panier", [])
         ),
-        "mode": {"retrait": "Remise en main propre", "express": "EXPRESS (22/12)"}.get(
-            c.get("mode_livraison"), "Chronopost Relais"
-        ),
+        # express : la vague de l'heure de la commande dit le jour d'envoi (Hugo, 20/12 : mardi 22 ou mercredi 23)
+        "mode": {
+            "retrait": "Remise en main propre",
+            "express": "EXPRESS (%s)"
+            % (
+                boutique.express_du_moment(
+                    prix if prix is not None else boutique.lire_prix(), c.get("cree")
+                ).get("etiquette")
+                or "22/12"
+            ),
+        }.get(c.get("mode_livraison"), "Chronopost Relais"),
         # remise en main propre : la réponse à « Vous l'aimeriez avant Noël ? » (« Oui, si possible », « Pas pressé »)
         "avant_noel": boutique.AVANT_NOEL.get(c.get("avant_noel") or "", ""),
         # relais choisi dans le panier, sinon celui tapé chez Stripe (champ facultatif), sinon rien : le plus proche
@@ -116,7 +124,8 @@ def _ligne(c: dict) -> dict:
 async def _commandes(db) -> list[dict]:
     if db is None:
         return []
-    return [_ligne(c) async for c in db.commande.find({}).sort("cree", -1)]
+    prix = boutique.lire_prix()
+    return [_ligne(c, prix) async for c in db.commande.find({}).sort("cree", -1)]
 
 
 @aiohttp_jinja2.template("page_commandes.html")
