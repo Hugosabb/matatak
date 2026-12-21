@@ -458,6 +458,7 @@ class PychessGlobalAppState:
         env.globals["home"] = URI
         # ouverture des précommandes (boutons, liens CGV, indexation) : un seul réglage dans precommande.json
         env.globals["precommande_ouverte"] = boutique.precommande_ouverte
+        env.globals["bandeau_promo"] = boutique.bandeau_promo
 
     def __start_bots(self):
         rm = self.users["Random-Mover"]

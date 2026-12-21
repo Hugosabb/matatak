@@ -710,3 +710,27 @@ header.mt-entete { height: auto; z-index: auto; position: static; justify-conten
 /* Images : pas d'aperçu fantôme quand on appuie et qu'on déplace, ni de menu « Enregistrer l'image » au long appui
    sur iPhone (Hugo, 18/11/2026). Firefox : static/js/sans-apercu.js */
 img { -webkit-user-drag: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+
+/* ===== Bandeau des promotions (templates/bandeau_promo.html, Hugo, 21/12/2026) =====
+   En haut de la vitrine (dans sa barre fixe) et de /jouer, /collection, /palmares (avant l'en-tête collant) ;
+   jamais pendant une partie. Doré comme les boutons d'achat, texte foncé ; la croix le ferme jusqu'à la promotion
+   suivante. */
+.mt-bandeau-promo { position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px;
+  padding: 7px 46px; box-sizing: border-box; background: var(--mt-or); color: #241805; text-align: center;
+  font: 700 14px/1.35 'Nunito', system-ui, sans-serif; }
+.mt-bandeau-promo-texte { color: inherit; text-decoration: none; }
+.mt-bandeau-promo-voir { white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; margin-left: 4px; }
+.mt-bandeau-promo-texte:hover .mt-bandeau-promo-voir { text-decoration-thickness: 2px; }
+.mt-bandeau-promo-fermer { position: absolute; right: 4px; top: 50%; translate: 0 -50%; display: grid; place-items: center;
+  width: 40px; height: 40px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: none; color: inherit;
+  cursor: pointer; }
+.mt-bandeau-promo-fermer svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; }
+.mt-bandeau-promo-fermer:hover { background: rgba(36, 24, 5, .1); }
+body.en-partie .mt-bandeau-promo { display: none; }
+.mt-bandeau-promo-court { display: none; }
+@media (max-width: 760px) {
+  .mt-bandeau-promo { min-height: 36px; font-size: 13px; padding: 5px 42px 5px 12px; }
+  .mt-bandeau-promo-long { display: none; }
+  .mt-bandeau-promo-court { display: inline; text-decoration: underline; text-underline-offset: 3px; }
+  .mt-bandeau-promo-fermer { width: 36px; height: 36px; }
+}

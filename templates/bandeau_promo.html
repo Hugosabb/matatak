@@ -1,0 +1,20 @@
+{#- Bandeau des promotions du moment (Hugo, 21/12/2026) : en haut de la vitrine et de quelques pages du site de jeu.
+    Texte et dates : `bandeau` de precommande.json (site-prive), choisi par boutique.bandeau_promo. La croix le ferme ;
+    le navigateur garde l'id fermé (localStorage « mt-bandeau-ferme »), le bandeau revient avec la promotion suivante. -#}
+{%- set promo = bandeau_promo() -%}
+{%- if promo %}
+<div class="mt-bandeau-promo" id="mt-bandeau-promo" data-id="{{ promo.id }}">
+  <a class="mt-bandeau-promo-texte" href="{{ promo.lien }}"><span class="mt-bandeau-promo-long">{{ promo.texte }} <span class="mt-bandeau-promo-voir">Commander</span></span><span class="mt-bandeau-promo-court">{{ promo.texte_court }}</span></a>
+  <button type="button" class="mt-bandeau-promo-fermer" aria-label="Fermer le bandeau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
+<script>
+(function () {
+  var b = document.getElementById("mt-bandeau-promo");
+  try { if (localStorage.getItem("mt-bandeau-ferme") === b.dataset.id) { b.remove(); return; } } catch (e) {}
+  b.querySelector(".mt-bandeau-promo-fermer").addEventListener("click", function () {
+    try { localStorage.setItem("mt-bandeau-ferme", b.dataset.id); } catch (e) {}
+    b.remove();
+  });
+})();
+</script>
+{%- endif %}

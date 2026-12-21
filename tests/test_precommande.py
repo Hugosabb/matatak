@@ -214,6 +214,51 @@ PRIX_EXPRESS_VAGUES = {
 }
 
 
+class BandeauPromoTestCase(unittest.TestCase):
+    """Bandeau des promotions (Hugo, 21/12/2026) : le message du moment, rien si les commandes sont fermées."""
+
+    BANDEAU = [
+        {"id": "a", "fin": "2026-12-21T18:00:00+01:00", "texte": "Express offert"},
+        {
+            "id": "b",
+            "debut": "2026-12-21T18:00:00",
+            "fin": "2026-12-22T18:00:00",
+            "texte": "Encore à temps",
+        },
+        {"id": "", "texte": "sans id : ignoré"},
+        {"id": "c", "texte": "Pour toujours", "lien": "/precommande/simple"},
+    ]
+
+    def test_message_selon_l_heure(self):
+        from datetime import datetime, timezone
+
+        prix = {"ouverte": True, "bandeau": self.BANDEAU}
+        lundi_midi = datetime(2026, 12, 21, 11, 0, tzinfo=timezone.utc)
+        lundi_18h = datetime(2026, 12, 21, 17, 0, tzinfo=timezone.utc)
+        mercredi = datetime(2026, 12, 23, 9, 0)  # sans fuseau : UTC, comme les dates de MongoDB
+        self.assertEqual(boutique.bandeau_promo(prix, lundi_midi)["id"], "a")
+        self.assertEqual(boutique.bandeau_promo(prix, lundi_midi)["lien"], "/precommande")
+        self.assertEqual(boutique.bandeau_promo(prix, lundi_18h)["id"], "b")
+        promo = boutique.bandeau_promo(prix, mercredi)
+        self.assertEqual((promo["id"], promo["lien"]), ("c", "/precommande/simple"))
+
+    def test_remise_en_pourcentage(self):
+        # Hugo, 21/12 : « −10 % » plutôt que « −3 € », arrondi vers le bas (jamais plus que la vraie remise)
+        prix = {"jeu": 29.0}
+        self.assertEqual(boutique.pourcent_remise(prix, 3.0), 10)
+        self.assertEqual(boutique.pourcent_remise(prix, 2.0), 6)
+        self.assertEqual(boutique.pourcent_remise(prix, 4.0), 13)
+        self.assertEqual(boutique.pourcent_remise({}, 3.0), 0)
+        palier = {"code": "NOEL3", "remise": 3.0, "fin": "2099-12-27"}
+        offre = boutique.offre_newsletter({"jeu": 29.0, "newsletter": {"paliers": [palier]}})
+        self.assertEqual((offre["code"], offre["pourcent"]), ("NOEL3", 10))
+
+    def test_rien_si_ferme_ou_vide(self):
+        self.assertIsNone(boutique.bandeau_promo({"ouverte": False, "bandeau": self.BANDEAU}))
+        self.assertIsNone(boutique.bandeau_promo({"ouverte": True}))
+        self.assertIsNone(boutique.bandeau_promo({"ouverte": True, "bandeau": []}))
+
+
 class ExpressTestCase(AioHTTPTestCase):
     """Livraison express pour Noël (Hugo, 16/12) : 7,90 €, toujours payante, jusqu'à `express.fin`."""
 

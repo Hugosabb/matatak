@@ -79,6 +79,7 @@
     <img class="frame-layer" src="{{ static('images/background/feuilles-2000.webp') }}"
       srcset="{{ static('images/background/feuilles-900.webp') }} 900w, {{ static('images/background/feuilles-1400.webp') }} 1400w, {{ static('images/background/feuilles-2000.webp') }} 2000w"
       sizes="100vmax" alt="">
+    {% if view in ["jouer", "collection", "palmares"] %}{% include "bandeau_promo.html" %}{% endif %}
     {% block header %}{% endblock %}
     {% block content %}{% endblock %}
     <a id="reconnecting" class="link text" data-icon="p"><info-date id="reconnecting-ts" timestamp=""></info-date></a>

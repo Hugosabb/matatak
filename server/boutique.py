@@ -164,6 +164,42 @@ def express_offerte(prix: dict, maintenant: datetime | None = None) -> dict | No
     return offre
 
 
+def bandeau_promo(prix: dict | None = None, maintenant: datetime | None = None) -> dict | None:
+    """Le bandeau des promotions du moment, en haut de la vitrine et du site de jeu, ou None.
+
+    Hugo, 21/12/2026 : un bandeau à chaque promotion, pas trop gênant : une croix le ferme, et il ne revient
+    qu'avec la promotion suivante (le navigateur garde l'`id` du dernier fermé, `templates/bandeau_promo.html`).
+    `bandeau` de precommande.json : messages {id, texte, texte_court (téléphone, une ligne ; facultatif), lien
+    (facultatif, /precommande par défaut), debut (facultatif), fin} ; le premier dont la période contient l'instant s'affiche (`fin` exclue). Rien tant que les
+    commandes sont fermées.
+    """
+    if prix is None:
+        try:
+            prix = lire_prix()
+        except (OSError, ValueError):
+            return None
+    if not prix.get("ouverte"):
+        return None
+    moment = maintenant or datetime.now(timezone.utc)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    for message in prix.get("bandeau") or []:
+        if not message.get("id") or not message.get("texte"):
+            continue
+        debut, fin = _instant(message.get("debut")), _instant(message.get("fin"))
+        if message.get("debut") and (debut is None or moment < debut):
+            continue
+        if message.get("fin") and (fin is None or moment >= fin):
+            continue
+        return {
+            "id": str(message["id"]),
+            "texte": message["texte"],
+            "texte_court": message.get("texte_court") or message["texte"],
+            "lien": message.get("lien") or "/precommande",
+        }
+    return None
+
+
 def nombre_de_jeux(panier) -> int:
     """Les jeux d'un panier [(clé, n)] : L'Essentiel et les packs (chacun contient un jeu), pas les extensions."""
     return sum(n for cle, n in panier if cle in ("jeu", "quatre") or cle.startswith("deux:"))
@@ -626,8 +662,20 @@ def offre_newsletter(prix: dict, jour: date | None = None) -> dict | None:
     for palier in paliers:
         fin = _date(palier.get("fin"))
         if palier.get("code") and fin and jour <= fin:
-            return palier
+            return {**palier, "pourcent": pourcent_remise(prix, palier.get("remise"))}
     return None
+
+
+def pourcent_remise(prix: dict, remise) -> int:
+    """La remise d'un code en pourcentage du jeu seul, arrondie vers le bas (jamais plus que la remise réelle).
+
+    Hugo, 21/12/2026 : « −10 % » parle plus que « −3 € » ; 3 € sur 29 € = 10,3 % → 10. Le panier et Stripe gardent
+    le montant exact en euros.
+    """
+    try:
+        return int(float(remise or 0) * 100 // float(prix["jeu"]))
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return 0
 
 
 def remise_code(prix: dict, code: str, jour: date | None = None) -> int:

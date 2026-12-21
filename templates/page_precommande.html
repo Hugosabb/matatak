@@ -47,8 +47,8 @@
 <!-- Bandeau d'annonce de l'offre (Hugo, 20/11) : tout en haut, fixé avec le menu, une ligne (deux sur téléphone).
      Remise sur L'Essentiel (le jeu seul) contre l'inscription à la newsletter. Jamais « au lieu de ». -->
 <aside class="pc-code" aria-label="Offre de lancement">
-  <p class="avant"><span class="long">Offre de lancement · </span>Économisez <b>{{ euros(offre.remise) }}</b> sur L'Essentiel avec la newsletter</p>
-  <p class="apres" hidden>Votre code <b class="code-texte"></b>&nbsp;: {{ euros(offre.remise) }} économisés sur L'Essentiel, à taper dans le panier</p>
+  <p class="avant"><span class="long">Offre de lancement · </span>Économisez <b>{{ offre.pourcent }}&nbsp;%</b> sur L'Essentiel avec la newsletter</p>
+  <p class="apres" hidden>Votre code <b class="code-texte"></b>&nbsp;: −{{ offre.pourcent }}&nbsp;% sur L'Essentiel, à taper dans le panier</p>
   <p class="suite"><span class="compte" data-fin="{{ offre.fin }}T23:59:59+01:00" role="timer"></span><button type="button" class="ouvrir-code">Recevoir le code</button></p>
 </aside>
 {%- endif %}
@@ -96,7 +96,7 @@
             <h2>L'Essentiel</h2>
             <p class="detail">Le jeu</p>
             <p class="prix">{{ offres.jeu.prix }}</p>
-            <p class="note">{% if offre %}<button type="button" class="lien-code ouvrir-code">Économisez {{ euros(offre.remise) }} avec la newsletter</button>{% else %}&nbsp;{% endif %}</p>
+            <p class="note">{% if offre %}<button type="button" class="lien-code ouvrir-code">Économisez {{ offre.pourcent }}&nbsp;% avec la newsletter</button>{% else %}&nbsp;{% endif %}</p>
             <ul class="contenu">
               <li>1 plateau</li>
               <li>84 cartes Personnages</li>
@@ -350,8 +350,8 @@
 {%- if offre %}
 <dialog class="pc-dialogue pc-newsletter" id="pc-newsletter" aria-labelledby="titre-newsletter">
   <form class="etape-email" novalidate>
-    <h2 id="titre-newsletter">Économisez {{ euros(offre.remise) }} sur L'Essentiel</h2>
-    <p>Abonnez-vous à la newsletter et recevez tout de suite votre code&nbsp;: {{ euros(offre.remise) }} de moins sur chaque boîte de L'Essentiel (le jeu seul, pas les packs), jusqu'au {{ offre.fin_texte }}.</p>
+    <h2 id="titre-newsletter">Économisez {{ offre.pourcent }}&nbsp;% sur L'Essentiel</h2>
+    <p>Abonnez-vous à la newsletter et recevez tout de suite votre code&nbsp;: {{ offre.pourcent }}&nbsp;% de moins sur chaque boîte de L'Essentiel (le jeu seul, pas les packs), jusqu'au {{ offre.fin_texte }}.</p>
     <label class="champ"><span>Votre e-mail</span><input type="email" name="email" autocomplete="email" inputmode="email" required placeholder="vous@exemple.fr"></label>
     <input class="pot" type="text" name="site" tabindex="-1" autocomplete="off" aria-hidden="true">
     <p class="erreur" role="alert" hidden></p>
@@ -361,7 +361,7 @@
   <div class="etape-code" hidden>
     <h2>Votre code</h2>
     <p class="code-grand"><b class="code-texte"></b><button type="button" class="copier">Copier</button></p>
-    <p>{{ euros(offre.remise) }} économisés sur chaque boîte de L'Essentiel (le jeu seul, pas les packs), jusqu'au {{ offre.fin_texte }}. Tapez-le dans votre panier, dans «&nbsp;Code promo&nbsp;».</p>
+    <p>{{ offre.pourcent }}&nbsp;% de moins sur chaque boîte de L'Essentiel (le jeu seul, pas les packs), jusqu'au {{ offre.fin_texte }}. Tapez-le dans votre panier, dans «&nbsp;Code promo&nbsp;».</p>
   </div>
   <button type="button" class="fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </dialog>
