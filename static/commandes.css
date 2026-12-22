@@ -18,3 +18,9 @@ main.commandes { width: min(1200px, 100% - 32px); margin: 0 auto; padding: 28px 
 /* remise en main propre : le client l'aimerait avant Noël (« Oui, si possible ») */
 .commandes small.noel.oui { color: var(--mt-or); font-weight: 700; }
 .commandes tr.echouee, .commandes tr.en_attente, .commandes tr.remboursee, .commandes tr.test { opacity: .6; }
+/* page de connexion (22/12/2026) : un formulaire étroit, centré, lisible au téléphone */
+.commandes-connexion form { display: grid; gap: 14px; width: min(360px, 100%); margin: 8vh auto 0; padding: 24px; border-radius: 14px; background: var(--mt-surface); }
+.commandes-connexion form h1 { margin: 0 0 4px; }
+.commandes-connexion label { display: grid; gap: 6px; font-weight: 700; }
+.commandes-connexion input:not([type="checkbox"]) { font-size: 16px; }
+.commandes-connexion .alerte { margin: 0; }

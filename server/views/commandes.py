@@ -1,26 +1,40 @@
 """Commandes de la précommande, pour Hugo : la liste, l'export CSV (expédition, remise en main propre) et les
-nouvelles aux clients (fabrication, expédition avec numéro de suivi, remise en main propre, retard). Réservé aux comptes de la
-variable ADMINS ; les autres reçoivent un 404, comme si la page n'existait pas.
+nouvelles aux clients (fabrication, expédition avec numéro de suivi, remise en main propre, retard).
+
+Accès (Hugo, 22/12/2026) : si le .env du serveur a COMMANDES_IDENTIFIANT et COMMANDES_MOT_DE_PASSE (empreinte faite
+par outils/mot-de-passe-commandes.py, server/mot_de_passe.py), une page de connexion à part, sans lien avec les
+comptes du site : connexion gardée 30 jours, 10 essais ratés en 15 min bloquent la connexion 15 min (pour tout le
+serveur ; une connexion déjà ouverte n'est pas touchée), chaque connexion et chaque essai raté dans les journaux.
+Sinon, comme avant : réservé aux comptes de la variable ADMINS, les autres reçoivent un 404.
 
     GET  /precommande/commandes          la liste
     GET  /precommande/commandes.csv      l'export (séparateur « ; », UTF-8 avec BOM : Excel l'ouvre tel quel)
     POST /precommande/commandes/nouvelle {ids: [...], etape, suivi?, texte?}  -> envoie un e-mail à chacune
+    GET  /precommande/commandes/connexion, POST (identifiant, mot_de_passe), POST /precommande/commandes/deconnexion
 """
 
 from __future__ import annotations
 
+import asyncio
 import csv
+import hashlib
+import hmac
 import io
 import json
+import logging
+import os
 import re
+import time
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 import aiohttp_jinja2
+import aiohttp_session
 from aiohttp import web
 
 import boutique
 import courriels
+import mot_de_passe
 from pychess_global_app_state_utils import get_app_state
 from settings import ADMINS
 from views import get_user_context
@@ -57,11 +71,139 @@ def heure_de_paris(d):
     return d.astimezone(PARIS)
 
 
+log = logging.getLogger(__name__)
+
+DUREE_CONNEXION = 30 * 24 * 3600
+ESSAIS_MAX = 10
+FENETRE = 15 * 60
+_echecs: list[float] = (
+    []
+)  # heures des essais ratés, pour tout le serveur (un en-tête d'adresse se falsifie)
+
+
+def _reglages() -> tuple[str, str]:
+    """(identifiant, empreinte du mot de passe) du .env ; empreinte vide : pas de page de connexion, ADMINS."""
+    return (
+        os.getenv("COMMANDES_IDENTIFIANT", "").strip(),
+        os.getenv("COMMANDES_MOT_DE_PASSE", "").strip(),
+    )
+
+
+def _cle(gardee: str) -> str:
+    """Gardée dans la session : changer le mot de passe déconnecte tous les appareils."""
+    return hashlib.sha256(gardee.encode("utf-8")).hexdigest()[:16]
+
+
+def _attente(maintenant: float) -> int:
+    """Secondes avant de pouvoir réessayer (0 : la connexion n'est pas bloquée)."""
+    _echecs[:] = [t for t in _echecs if maintenant - t < FENETRE]
+    if len(_echecs) >= ESSAIS_MAX:
+        return int(FENETRE - (maintenant - _echecs[0])) + 1
+    return 0
+
+
+def _adresse(request) -> str:
+    """Pour les journaux seulement (posée par nginx, ou falsifiée : jamais une preuve)."""
+    transmise = request.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
+    return request.headers.get("X-Real-IP") or transmise or request.remote or "?"
+
+
+async def _connecte(request, gardee: str) -> bool:
+    session = await aiohttp_session.get_session(request)
+    acces = session.get("commandes")
+    return (
+        isinstance(acces, dict)
+        and acces.get("cle") == _cle(gardee)
+        and acces.get("fin", 0) > time.time()
+    )
+
+
 async def _admin(request):
     user, context = await get_user_context(request)
+    _identifiant, gardee = _reglages()
+    if gardee:
+        if await _connecte(request, gardee):
+            context["deconnexion_commandes"] = True
+            return user, context
+        if request.method == "GET":
+            raise web.HTTPFound("/precommande/commandes/connexion")
+        raise web.HTTPNotFound()
     if user.anon or user.username not in ADMINS:
         raise web.HTTPNotFound()
     return user, context
+
+
+async def _page_connexion(request, erreur: str = "", identifiant: str = "", status: int = 200):
+    _user, context = await get_user_context(request)
+    context.update(
+        {
+            "view": "commandes-connexion",
+            "view_css": "commandes.css",
+            "title": "Commandes · MATATAK",
+            "erreur": erreur,
+            "identifiant": identifiant,
+        }
+    )
+    # moteur de gabarits asynchrone (enable_async) : la version synchrone plante dans une requête
+    return await aiohttp_jinja2.render_template_async(
+        "page_commandes_connexion.html", request, context, status=status
+    )
+
+
+async def connexion(request):
+    """GET : le formulaire (404 tant que le .env n'a pas de mot de passe) ; déjà connecté : la liste."""
+    _identifiant, gardee = _reglages()
+    if not gardee:
+        raise web.HTTPNotFound()
+    if await _connecte(request, gardee):
+        raise web.HTTPFound("/precommande/commandes")
+    return await _page_connexion(request)
+
+
+async def connexion_envoi(request):
+    identifiant, gardee = _reglages()
+    if not gardee:
+        raise web.HTTPNotFound()
+    attente = _attente(time.time())
+    if attente:
+        log.warning("Commandes : connexion bloquée (%s), trop d'essais ratés", _adresse(request))
+        minutes = -(-attente // 60)
+        return await _page_connexion(
+            request,
+            "Trop d'essais ratés : réessayez dans %d minute%s."
+            % (minutes, "s" if minutes > 1 else ""),
+            status=429,
+        )
+    donnees = await request.post()
+    saisi = str(donnees.get("identifiant", ""))[:100].strip()
+    mot = str(donnees.get("mot_de_passe", ""))[:200]
+    # le mot de passe est toujours vérifié (même durée, que l'identifiant soit bon ou non)
+    mot_ok = await asyncio.get_running_loop().run_in_executor(
+        None, mot_de_passe.verifier, mot, gardee
+    )
+    identifiant_ok = bool(identifiant) and hmac.compare_digest(
+        saisi.encode("utf-8"), identifiant.encode("utf-8")
+    )
+    if not (mot_ok and identifiant_ok):
+        _echecs.append(time.time())
+        log.warning(
+            "Commandes : essai de connexion raté (%s), %d en 15 min",
+            _adresse(request),
+            len(_echecs),
+        )
+        return await _page_connexion(
+            request, "Identifiant ou mot de passe incorrect.", saisi, status=401
+        )
+    session = await aiohttp_session.get_session(request)
+    session["commandes"] = {"cle": _cle(gardee), "fin": time.time() + DUREE_CONNEXION}
+    log.info("Commandes : connexion réussie (%s)", _adresse(request))
+    raise web.HTTPFound("/precommande/commandes")
+
+
+async def deconnexion(request):
+    session = await aiohttp_session.get_session(request)
+    session.pop("commandes", None)
+    raise web.HTTPFound("/precommande/commandes/connexion")
 
 
 def _ligne(c: dict, prix: dict | None = None) -> dict:

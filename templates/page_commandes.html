@@ -1,11 +1,17 @@
 {% extends "template.html" %}
 {% block content %}
-{#- Commandes de la précommande (server/views/commandes.py) : réservé aux ADMINS -#}
+{#- Commandes de la précommande (server/views/commandes.py) : page de connexion à part, ou ADMINS -#}
 <main class="commandes">
   <header>
     <h1>Commandes</h1>
     <p>{{ nb_payees }} payée{{ 's' if nb_payees > 1 }} sur {{ commandes|length }}.
-      <a class="mt-btn mt-btn-petit mt-btn-or" href="/precommande/commandes.csv">Exporter (CSV)</a></p>
+      <a class="mt-btn mt-btn-petit mt-btn-or" href="/precommande/commandes.csv">Exporter (CSV)</a>
+      {%- if deconnexion_commandes %}
+      <button type="submit" form="deconnexion-commandes" class="mt-btn mt-btn-petit">Se déconnecter</button>
+      {%- endif %}</p>
+    {%- if deconnexion_commandes %}
+    <form id="deconnexion-commandes" method="post" action="/precommande/commandes/deconnexion" hidden></form>
+    {%- endif %}
     {%- if not smtp_pret %}
     <p class="alerte">E-mails : le serveur d'envoi (SMTP) n'est pas réglé. Les e-mails sont gardés et partiront quand il le sera{% if courriels_en_attente %} ({{ courriels_en_attente }} en attente){% endif %}.</p>
     {%- elif courriels_en_attente %}

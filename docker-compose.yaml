@@ -41,6 +41,9 @@ services:
       - GOOGLE_CLIENT_ID
       - GOOGLE_CLIENT_SECRET
       - ADMINS
+      # Page des commandes : identifiant et empreinte du mot de passe (outils/mot-de-passe-commandes.py)
+      - COMMANDES_IDENTIFIANT
+      - COMMANDES_MOT_DE_PASSE
       # Précommande (vides = paiement, e-mails et recherche des relais fermés) : valeurs dans le .env du serveur
       - STRIPE_SECRET_KEY
       - STRIPE_WEBHOOK_SECRET

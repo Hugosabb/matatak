@@ -1,0 +1,18 @@
+{% extends "template.html" %}
+{% block content %}
+{#- Connexion à la page des commandes (server/views/commandes.py, 22/12/2026) : identifiant et mot de passe du .env du
+    serveur, sans lien avec les comptes du site -#}
+<main class="commandes commandes-connexion">
+  <form method="post" action="/precommande/commandes/connexion">
+    <h1>Commandes</h1>
+    {%- if erreur %}
+    <p class="alerte" role="alert">{{ erreur }}</p>
+    {%- endif %}
+    <label>Identifiant
+      <input name="identifiant" value="{{ identifiant }}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="100" required></label>
+    <label>Mot de passe
+      <input name="mot_de_passe" type="password" autocomplete="current-password" maxlength="200" required></label>
+    <button type="submit" class="mt-btn mt-btn-or">Se connecter</button>
+  </form>
+</main>
+{% endblock %}
