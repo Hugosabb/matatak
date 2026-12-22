@@ -1,5 +1,7 @@
 /* Page des commandes (réservée à Hugo) : simple et lisible, aux couleurs du site */
 main.commandes { width: min(1200px, 100% - 32px); margin: 0 auto; padding: 28px 0 48px; color: var(--mt-encre); font: 400 14px/1.45 'Nunito', system-ui, sans-serif; }
+/* l'en-tête de la page, pas celui du site (site.css donne à tout <header> une ligne flex de 60 px) */
+.commandes > header { display: block; height: auto; z-index: auto; }
 .commandes h1 { margin: 0 0 6px; }
 .commandes h2 { font-size: 17px; margin: 0 0 10px; }
 .commandes header p { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; color: var(--mt-doux); }
@@ -15,6 +17,13 @@ main.commandes { width: min(1200px, 100% - 32px); margin: 0 auto; padding: 28px 
 .commandes th, .commandes td { padding: 8px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--mt-filet); }
 .commandes th { color: var(--mt-doux); font-weight: 800; white-space: nowrap; }
 .commandes small { color: var(--mt-doux); }
+/* champs copiés d'un toucher (22/12/2026) : on les voit comme des étiquettes, un ✓ confirme la copie */
+.commandes button.copie { all: unset; display: inline-block; margin: 2px 4px 2px 0; padding: 1px 7px; border-radius: 6px; background: var(--mt-surface-2); color: var(--mt-encre); font: inherit; cursor: copy; overflow-wrap: break-word; }
+.commandes button.copie:hover { box-shadow: inset 0 0 0 1px var(--mt-or-fonce); }
+.commandes button.copie:focus-visible { outline: 2px solid var(--mt-or); }
+.commandes button.copie.entiere { color: var(--mt-or); font-weight: 700; }
+.commandes button.copie.copiee { background: var(--mt-or-fonce); color: var(--mt-encre); }
+.commandes button.copie.copiee::after { content: " ✓"; }
 /* remise en main propre : le client l'aimerait avant Noël (« Oui, si possible ») */
 .commandes small.noel.oui { color: var(--mt-or); font-weight: 700; }
 .commandes tr.echouee, .commandes tr.en_attente, .commandes tr.remboursee, .commandes tr.test { opacity: .6; }

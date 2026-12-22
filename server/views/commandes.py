@@ -247,6 +247,21 @@ def _ligne(c: dict, prix: dict | None = None) -> dict:
             )
             if x
         ),
+        # les mêmes, champ par champ, à copier d'un toucher dans le formulaire du transporteur (Hugo, 22/12)
+        "champs_adresse": [
+            x
+            for x in (
+                a.get("line1"),
+                a.get("line2"),
+                a.get("postal_code"),
+                a.get("city"),
+                a.get("country") if a.get("country") != "FR" else "",
+            )
+            if x
+        ],
+        "relais_souhaite": c.get("relais_souhaite") or "",
+        "relais_id": relais.get("id") or "",
+        "relais_nom": relais.get("nom") or "",
         "total": boutique.euros_texte(c["total"]) if c.get("total") is not None else "",
         "code": c.get("code") or "",
         "statut": c.get("statut") or "",

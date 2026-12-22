@@ -1,5 +1,7 @@
 {% extends "template.html" %}
 {% block content %}
+{#- un champ (nom, rue, code postal…) copié d'un toucher, pour le formulaire du transporteur (22/12/2026) -#}
+{%- macro copie(texte) -%}<button type="button" class="copie" title="Copier">{{ texte }}</button>{%- endmacro %}
 {#- Commandes de la précommande (server/views/commandes.py) : page de connexion à part, ou ADMINS -#}
 <main class="commandes">
   <header>
@@ -40,9 +42,12 @@
         <td><input type="checkbox" value="{{ c.id }}" {% if c.statut != 'payee' %}disabled{% endif %} aria-label="Choisir {{ c.numero }}"></td>
         <td>{{ c.numero }}{% if c.test %} <small>test</small>{% endif %}</td>
         <td>{{ c.cree.strftime('%d/%m %H:%M') if c.cree else '' }}</td>
-        <td>{{ c.nom }}<br><small>{{ c.email }}{% if c.telephone %} · {{ c.telephone }}{% endif %}</small></td>
+        <td>{% if c.nom %}{{ copie(c.nom) }}{% endif %}<br><small>{% if c.email %}{{ copie(c.email) }}{% endif %}{% if c.telephone %}{{ copie(c.telephone) }}{% endif %}</small></td>
         <td>{{ c.articles }}{% if c.code %}<br><small>code {{ c.code }}</small>{% endif %}</td>
-        <td>{{ c.mode }}<br><small>{{ c.relais }}{% if c.relais and c.adresse %} · {% endif %}{{ c.adresse }}</small>{% if c.avant_noel %}<br><small class="noel{% if c.avant_noel != 'Pas pressé' %} oui{% endif %}">Avant Noël&nbsp;? {{ c.avant_noel }}</small>{% endif %}</td>
+        <td>{{ c.mode }}
+          {%- if c.relais_id or c.relais_nom %}<br><small>Relais {% if c.relais_id %}{{ copie(c.relais_id) }}{% endif %}{% if c.relais_nom %}{{ copie(c.relais_nom) }}{% endif %}</small>
+          {%- elif c.relais_souhaite %}<br><small>Relais souhaité : {{ copie(c.relais_souhaite) }}</small>{% endif %}
+          {%- if c.champs_adresse %}<br><small>{% for x in c.champs_adresse %}{{ copie(x) }}{% endfor %}<button type="button" class="copie entiere" title="Copier l'adresse entière" data-copie="{{ ([c.nom] + c.champs_adresse) | select | join('\n') }}">Tout</button></small>{% endif %}{% if c.avant_noel %}<br><small class="noel{% if c.avant_noel != 'Pas pressé' %} oui{% endif %}">Avant Noël&nbsp;? {{ c.avant_noel }}</small>{% endif %}</td>
         <td>{{ c.total }}</td>
         <td>{{ c.statut_texte }}</td>
         <td>{{ c.etape }}{% if c.suivi %}<br><small>{{ c.suivi }}</small>{% endif %}</td>
@@ -60,6 +65,18 @@
 (() => {
   const form = document.querySelector('.nouvelle'), res = form.querySelector('.resultat');
   const cases = () => [...document.querySelectorAll('tbody input:checked')].map((i) => i.value);
+  // champ copié d'un toucher (navigator.clipboard demande https ou localhost : sinon, l'ancienne méthode)
+  const copier = async (t) => {
+    try { await navigator.clipboard.writeText(t); return true; } catch {
+      const z = Object.assign(document.createElement('textarea'), { value: t, readOnly: true });
+      z.style.cssText = 'position:fixed;opacity:0'; document.body.append(z); z.select();
+      const ok = document.execCommand('copy'); z.remove(); return ok;
+    }
+  };
+  document.querySelector('tbody').addEventListener('click', async (e) => {
+    const b = e.target.closest('button.copie');
+    if (b && await copier(b.dataset.copie ?? b.textContent)) { b.classList.add('copiee'); setTimeout(() => b.classList.remove('copiee'), 1200); }
+  });
   document.querySelector('.tout').addEventListener('change', (e) => document.querySelectorAll('tbody input:not(:disabled)').forEach((i) => { i.checked = e.target.checked; }));
   const montrer = () => {
     const e = form.etape.value;
