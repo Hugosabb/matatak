@@ -4,7 +4,8 @@ consommation) et nouvelles à chaque étape (fabrication, expédition, remise en
 Envoi par le serveur SMTP de contact@matatak.org (IONOS). Réglages : variables d'environnement, comme les clés
 Stripe, jamais dans le dépôt :
     SMTP_HOTE (ex. smtp.ionos.fr), SMTP_PORT (465 par défaut, SSL), SMTP_UTILISATEUR, SMTP_MOT_DE_PASSE,
-    COURRIEL_DE (par défaut « MATATAK <contact@matatak.org> »).
+    COURRIEL_DE (par défaut « MATATAK <contact@matatak.org> »),
+    COURRIEL_ALERTE : adresse prévenue à chaque commande payée (vide = pas d'alerte).
 Sans elles, rien ne part : chaque e-mail est gardé dans la collection `courriel` avec le statut « en_attente »,
 et `envoyer_en_attente` les enverra quand le SMTP sera réglé. Tout e-mail (envoyé ou non) y laisse une trace.
 
@@ -270,6 +271,37 @@ def confirmation(commande: dict, prix: dict) -> EmailMessage:
     return msg
 
 
+MODES = {
+    "relais": "Point relais",
+    "express": "EXPRESS",
+    "retrait": "Remise en main propre",
+}
+
+
+def alerte(commande: dict, destinataire: str) -> EmailMessage:
+    """« Une commande vient d'arriver », pour Hugo (26/12/2026). Ni adresse, ni e-mail, ni téléphone du client :
+    le mail part dans une boîte personnelle, le détail reste sur la page des commandes."""
+    nom = " ".join((commande.get("nom") or "Sans nom").split())
+    mode = MODES.get(commande.get("mode_livraison") or "relais", "Point relais")
+    ville = (commande.get("relais") or {}).get("ville") or (commande.get("adresse") or {}).get(
+        "city"
+    )
+    total = boutique.euros_texte(commande.get("total") or 0)
+    paragraphes = [
+        "Nouvelle commande de %s." % nom,
+        _lignes(commande),
+        "%s%s." % (mode, " (%s)" % ville if ville else ""),
+        "Total payé : %s TTC. Commande n° %s." % (total, _numero(commande)),
+        ("Voir les commandes", adresse_absolue("/precommande/commandes")),
+    ]
+    sujet = "%sNouvelle commande : %s, %s" % (
+        "[TEST] " if commande.get("test") else "",
+        nom,
+        total,
+    )
+    return _message(destinataire, sujet, paragraphes)
+
+
 # Nouvelles à chaque étape : (sujet, texte). {suivi} et {texte} sont remplis si l'étape en a besoin.
 ETAPES = {
     "fabrication": (
@@ -368,9 +400,25 @@ async def confirmer(db, commande_id: str, prix: dict) -> str | None:
         {"_id": commande_id, "statut": "payee", "confirmation": {"$exists": False}},
         {"$set": {"confirmation": datetime.now(timezone.utc)}},
     )
-    if not commande or not commande.get("email"):
+    if not commande:
         return None
-    return await envoyer(db, confirmation(commande, prix), commande_id, "confirmation")
+    try:
+        if not commande.get("email"):
+            return None
+        return await envoyer(db, confirmation(commande, prix), commande_id, "confirmation")
+    finally:
+        # après le client, et même si sa confirmation a échoué ; une alerte ratée ne gêne personne
+        await _alerter(db, commande)
+
+
+async def _alerter(db, commande: dict) -> None:
+    destinataire = os.environ.get("COURRIEL_ALERTE", "").strip()
+    if not destinataire:
+        return
+    try:
+        await envoyer(db, alerte(commande, destinataire), commande["_id"], "alerte")
+    except Exception:
+        log.exception("Commande %s : alerte non envoyée", commande["_id"])
 
 
 async def envoyer_en_attente(db) -> dict:

@@ -2,6 +2,7 @@
 """Précommande avec Stripe Checkout (server/boutique.py, 20/11/2026) : panier contrôlé par le serveur, prix
 de Stripe comparés à ceux de la page, livraison offerte dès un seuil, webhook signé, commande enregistrée une fois.
 Stripe est simulé : aucun appel réseau, aucune vraie clé."""
+from email import message_from_bytes, policy
 import hashlib
 import hmac
 import json
@@ -1246,7 +1247,10 @@ class CourrielsTestCase(AioHTTPTestCase):
         super().setUp()
         for p in (
             mock.patch.object(boutique, "lire_prix", lambda: PRIX),
-            mock.patch.dict(os.environ, {"SMTP_HOTE": "", "STRIPE_WEBHOOK_SECRET": SECRET}),
+            mock.patch.dict(
+                os.environ,
+                {"SMTP_HOTE": "", "STRIPE_WEBHOOK_SECRET": SECRET, "COURRIEL_ALERTE": ""},
+            ),
         ):
             p.start()
             self.addCleanup(p.stop)
@@ -1274,6 +1278,35 @@ class CourrielsTestCase(AioHTTPTestCase):
             ("confirmation", "en_attente", "client@example.org"),
         )
         self.assertIsNotNone(mail["brut"])  # gardé tel quel pour partir plus tard
+
+    async def test_alerte_a_chaque_commande(self):
+        """Hugo, 26/12/2026 : prévenu à chaque commande payée, une seule fois, même si Stripe réessaie."""
+        with mock.patch.dict(os.environ, {"COURRIEL_ALERTE": "hugo@example.org"}):
+            await self.webhook()
+            await self.webhook()
+        db = get_app_state(self.app).db
+        self.assertEqual(await db.courriel.count_documents({"genre": "confirmation"}), 1)
+        self.assertEqual(await db.courriel.count_documents({"genre": "alerte"}), 1)
+        mail = await db.courriel.find_one({"genre": "alerte"})
+        self.assertEqual(mail["a"], "hugo@example.org")
+        self.assertEqual(mail["sujet"], "[TEST] Nouvelle commande : A B, 47,50 €")
+        texte = message_from_bytes(mail["brut"], policy=policy.default)
+        texte = texte.get_body(preferencelist=("plain",)).get_content()
+        self.assertIn("1 × MATATAK, le jeu + les 4 extensions", texte)
+        self.assertIn("Point relais (Caen).", texte)
+        self.assertIn("/precommande/commandes", texte)
+        # le détail du client reste sur la page des commandes
+        for prive in ("client@example.org", "+33600000000", "1 rue"):
+            self.assertNotIn(prive, texte)
+
+    async def test_alerte_meme_si_la_confirmation_echoue(self):
+        with (
+            mock.patch.dict(os.environ, {"COURRIEL_ALERTE": "hugo@example.org"}),
+            mock.patch.object(courriels, "confirmation", side_effect=ValueError),
+        ):
+            self.assertEqual((await self.webhook()).status, 200)
+        db = get_app_state(self.app).db
+        self.assertEqual(await db.courriel.count_documents({"genre": "alerte"}), 1)
 
     async def test_envoi_quand_le_smtp_est_regle(self):
         envoyes = []
