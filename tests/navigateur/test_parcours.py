@@ -76,6 +76,34 @@ async def test_pas_de_defilement_horizontal_sur_iphone(site, webkit):
     assert not problemes, problemes
 
 
+async def test_haut_de_la_vitrine_entier_sur_iphone(site, chromium):
+    """26/12/2026 : sur iPhone, la bande sombre de 12 px faite pour Safari (.mt-barre-safari) couvrait le haut de la
+    barre fixe : le texte du bandeau des promotions était coupé. Chromium ne connaît pas -webkit-touch-callout : la
+    condition « iPhone » des CSS est remplacée par une condition toujours vraie."""
+    # sans service worker : il servirait les CSS d'origine, gardés en mémoire
+    contexte = await chromium.new_context(**chromium.appareils["iPhone 13"], service_workers="block")
+    page = await contexte.new_page()
+
+    async def comme_un_iphone(route):
+        css = await (await route.fetch()).text()
+        css = css.replace("(-webkit-touch-callout: none)", "(color: red)")
+        await route.fulfill(body=css, content_type="text/css")
+
+    await contexte.route("**/*.css*", comme_un_iphone)
+    await page.goto(site + "/")
+    haut = "s => document.querySelector(s).getBoundingClientRect().top"
+    bas = "s => document.querySelector(s).getBoundingClientRect().bottom"
+    bande = await page.evaluate(bas, ".mt-barre-safari")
+    assert bande >= 12, "la bande de Safari n'est pas simulée"
+    # le bandeau dépend de la date : on en pose un s'il n'y a pas de promotion en ce moment
+    await page.evaluate("""() => { if (!document.querySelector('.mt-bandeau-promo'))
+        document.getElementById('nav').insertAdjacentHTML('afterbegin', '<div class="mt-bandeau-promo">Promotion</div>'); }""")
+    assert await page.evaluate(haut, ".mt-bandeau-promo") >= bande
+    assert await page.evaluate(haut, ".progression") >= bande
+    await page.evaluate("document.querySelector('.mt-bandeau-promo').remove()")
+    assert await page.evaluate(haut, ".nav .mt-wrap") >= bande
+
+
 async def partie_solo(chromium, site, niveau=1, telephone=False):
     page = await ouvrir(chromium, site, telephone)
     await page.goto(f"{site}/jouer/solo?variant=matatakmini&level={niveau}")

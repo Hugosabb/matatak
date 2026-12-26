@@ -27,7 +27,7 @@ h1, h2, h3 { font-family: 'Jost', sans-serif; font-weight: 900; text-transform: 
 .sous { text-align: center; color: var(--mt-doux); max-width: 600px; margin: 0 auto 44px; font-size: 1.06em; }
 
 /* ---------- Navigation ---------- */
-.nav { position: fixed; inset: 0 0 auto; z-index: 50; transition: background .3s, box-shadow .3s, transform 260ms cubic-bezier(.32, .72, 0, 1); padding-top: env(safe-area-inset-top); }
+.nav { position: fixed; inset: 0 0 auto; z-index: 50; transition: background .3s, box-shadow .3s, transform 260ms cubic-bezier(.32, .72, 0, 1); padding-top: var(--mt-haut-ecran); }
 /* caché quand on descend, de retour dès qu'on remonte (Hugo, 24/11 : test de Joseph Joseph) */
 .nav.cache { transform: translateY(-100%); }
 /* fond presque opaque, sans flou d'arrière-plan : le flou sur toute la largeur, au-dessus des feuilles fixes, faisait
@@ -48,6 +48,11 @@ h1, h2, h3 { font-family: 'Jost', sans-serif; font-weight: 900; text-transform: 
   .nav .logo img { height: 17px; }
   .nav-boutons .mt-btn-or { display: none; }
   .nav-boutons .mt-btn { --h: 38px; padding: 0 18px; font-size: 13px; }
+}
+/* iPhone : la barre commence sous la bande de Safari (matatak-ui.css) ; avec le bandeau des promotions, le héros descend
+   d'autant pour que « Jouer en ligne » ne touche pas la boîte (l'écart passe derrière le bandeau) */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 760px) { body:has(.mt-bandeau-promo) .ouverture { margin-top: 12px; } }
 }
 
 /* ---------- Scènes 3D (vitrine.js) : la boîte, son fond, le plateau plié en 4, les cartes ----------
@@ -570,7 +575,7 @@ body > footer a:hover { color: var(--mt-or); }
 
 /* ---------- Barre de progression (vitrine.js) : une case par section, en haut de l'écran ---------- */
 /* 3 px : sous les 10 px qui feraient prendre sa couleur à la barre de Safari iPhone (matatak-ui.css, .mt-barre-safari) */
-.progression { position: fixed; z-index: 70; left: 0; right: 0; top: env(safe-area-inset-top); display: flex; gap: 3px; height: 3px;
+.progression { position: fixed; z-index: 70; left: 0; right: 0; top: var(--mt-haut-ecran); display: flex; gap: 3px; height: 3px;
   padding: 0 3px; pointer-events: none; opacity: 0; transition: opacity .4s; }
 .progression.visible { opacity: 1; }
 .progression i { flex: 1; position: relative; overflow: hidden; border-radius: 2px; background: rgba(244, 236, 220, .14); }
