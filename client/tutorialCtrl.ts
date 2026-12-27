@@ -207,7 +207,7 @@ export class TutorialController extends PuzzleController {
         this.renderInfos();
     }
 
-    /** La carte à jouer, entourée d'un cercle doré qui rayonne (Hugo, 10/11/2026 ; static/tutoriel.css) ;
+    /** La carte à jouer sautille, cerclée de crème (Hugo, 26/12/2026 ; static/tutoriel.css) ;
      *  rien quand n'importe quel coup gagnant convient (« * »). */
     private montrerLaCarteAJouer() {
         const attendu = this.attendus[this.rang] ?? [];
@@ -218,8 +218,8 @@ export class TutorialController extends PuzzleController {
         this.marquerCases([...new Set(coups.map(c => c.slice(0, 2)))]);
     }
 
-    /** Un cadre doré autour de la carte : une classe sur la pièce elle-même (static/tutoriel.css), donc centré
-     *  sur la carte quelle que soit la taille du plateau (avant : un calque posé en %, mal centré, Hugo). */
+    /** La carte à jouer est marquée par une classe sur la pièce elle-même (static/tutoriel.css), donc bien placée
+     *  quelle que soit la taille du plateau (avant : un calque posé en %, mal centré, Hugo). */
     private marquerCases(cases: string[]) {
         this.casesAJouer = cases;
         this.appliquerCadre();

@@ -80,12 +80,21 @@ body .tutorial-info {
   .tutorial-app .cg-wrap.changement piece, .tuto-fil > :last-child { animation: none; }
 }
 
-/* La carte à jouer : un cadre doré qui rayonne autour d'elle (tutorialCtrl.marquerCases ; Hugo, 10/11/2026). Mêmes
-   proportions que la carte (piece::before de matatak.css : 90,9 % de la case, centrée) */
-.tutorial-app cg-board piece.a-jouer::after { content: ''; position: absolute; inset: 4.55%; border-radius: 8%; pointer-events: none;
-  box-shadow: 0 0 0 3px var(--mt-or), 0 0 18px 4px rgba(234, 196, 90, .75); animation: tuto-rayonne 1.5s ease-in-out infinite; }
-@keyframes tuto-rayonne { 50% { box-shadow: 0 0 0 3px var(--mt-or), 0 0 6px 1px rgba(234, 196, 90, .35); } }
-@media (prefers-reduced-motion: reduce) { .tutorial-app cg-board piece.a-jouer::after { animation: none; } }
+/* La carte à jouer sautille, cerclée de crème (tutorialCtrl.marquerCases ; choix d'Hugo, 26/12/2026 : le cadre doré
+   d'avant se confondait avec celui de la Colline et des Rois ; pas de plateau assombri, tout doit rester visible). C'est
+   l'image de la carte (piece::before de matatak.css) qui bouge : la pièce elle-même est placée par transform. */
+.tutorial-app cg-board piece.a-jouer { z-index: 3; }
+.tutorial-app cg-board piece.a-jouer::before { box-shadow: 0 0 0 2px #fff6df, 0 6px 14px rgba(0, 0, 0, .6); animation: tuto-bond 1.3s cubic-bezier(.3, 0, .3, 1) infinite; }
+@keyframes tuto-bond {
+  0%, 55%, 100% { transform: none; }
+  12% { transform: scale(1.06, .92); }
+  28% { transform: translateY(-26%) scale(1.12); }
+  44% { transform: scale(1.05, .95); }
+}
+/* touchée ou tenue : elle se pose, on regarde ses cases */
+.tutorial-app cg-board:has(square.selected) piece.a-jouer::before,
+.tutorial-app cg-board piece.a-jouer.dragging::before { animation: none; }
+@media (prefers-reduced-motion: reduce) { .tutorial-app cg-board piece.a-jouer::before { animation: none; } }
 
 /* Ordinateur : un bloc plus large pour lire à l'aise (Hugo, 10/11/2026 : « on lit pas si facilement ») */
 @media (min-width: 800px) {
