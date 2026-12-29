@@ -72,18 +72,20 @@ button.fleche { touch-action: none; }
 
 /* ===== En-tête du site ===== */
 /* Appli installée en plein écran (viewport-fit=cover) : rien sous l'encoche ni la barre d'état */
-body { padding-top: env(safe-area-inset-top); }
+:root { --mt-haut-ecran: env(safe-area-inset-top, 0px); } /* ce que le haut de l'écran cache : tout élément fixé en haut commence dessous */
+body { padding-top: var(--mt-haut-ecran); }
 /* Safari iPhone (26 et plus) : la barre du haut ne lit plus theme-color, elle devine sa couleur
    (WebKit, LocalFrameView::fixedContainerEdges) : un élément fixé en haut, de presque toute la largeur
    et de plus de 10 px, lui donne sa couleur de fond ; sinon il capture des pixels et garde la première
    couleur trouvée (le contenu qui défile apparaissait sous l'heure). Bande pleine de 12 px au moins
    (la hauteur de l'encoche dans l'appli installée), seulement sur iPhone (-webkit-touch-callout) et
-   téléphone ; le haut de la page est décalé d'autant pour qu'elle ne cache rien. */
+   téléphone ; le haut de la page est décalé d'autant pour qu'elle ne cache rien, et les barres fixées en haut aussi
+   (--mt-haut-ecran ; 26/12 : le bandeau des promotions de la vitrine passait dessous, son texte était coupé). */
 .mt-barre-safari { display: none; }
 @supports (-webkit-touch-callout: none) {
   @media (max-width: 760px) {
-    .mt-barre-safari { display: block; position: fixed; top: 0; left: 0; right: 0; height: max(12px, env(safe-area-inset-top)); background-color: #12100e; z-index: 2147483000; pointer-events: none; }
-    body { padding-top: max(12px, env(safe-area-inset-top)); }
+    :root { --mt-haut-ecran: max(12px, env(safe-area-inset-top, 0px)); }
+    .mt-barre-safari { display: block; position: fixed; top: 0; left: 0; right: 0; height: var(--mt-haut-ecran); background-color: #12100e; z-index: 2147483000; pointer-events: none; }
   }
 }
 header.mt-haut {

@@ -52,6 +52,8 @@ services:
       - SMTP_UTILISATEUR
       - SMTP_MOT_DE_PASSE
       - COURRIEL_DE
+      # adresse prévenue à chaque commande payée (vide = pas d'alerte)
+      - COURRIEL_ALERTE
       - CHRONOPOST_COMPTE
       - CHRONOPOST_MOT_DE_PASSE
     depends_on:
