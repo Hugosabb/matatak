@@ -2,6 +2,8 @@
 relais sans compte, champs du relais choisi vérifiés."""
 
 import os
+import pathlib
+import re
 import unittest
 from unittest import mock
 
@@ -127,3 +129,22 @@ class AppelTest(unittest.IsolatedAsyncioTestCase):
         with mock.patch.object(FausseSession, "corps", REFUS):
             with self.assertRaisesRegex(RuntimeError, "invalid account or password .code 1500."):
                 await relais.chercher("14000", "Caen")
+
+
+class ReglagesDuServeurTestCase(unittest.TestCase):
+    def test_docker_transmet_tous_nos_reglages(self):
+        """Un réglage du .env absent de docker-compose.yaml n'arrive jamais au site, sans rien dire (CHRONOPOST_PRODUIT, 29/12/2026)."""
+        racine = pathlib.Path(__file__).resolve().parents[1]
+        lus = set()
+        for f in (racine / "server").rglob("*.py"):
+            lus |= set(
+                re.findall(
+                    r"environ(?:\.get\(|\[)\s*\"((?:CHRONOPOST|COMMANDES|COURRIEL|SMTP|STRIPE)_[A-Z_]+)\"",
+                    f.read_text(encoding="utf-8"),
+                )
+            )
+        self.assertIn("CHRONOPOST_PRODUIT", lus)
+        transmis = set(
+            re.findall(r"^\s+- ([A-Z_]+)$", (racine / "docker-compose.yaml").read_text(), re.M)
+        )
+        self.assertEqual(lus - transmis, set())

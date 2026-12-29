@@ -56,6 +56,8 @@ services:
       - COURRIEL_ALERTE
       - CHRONOPOST_COMPTE
       - CHRONOPOST_MOT_DE_PASSE
+      # facultatif : code du produit (86, Chrono Relais, sans lui)
+      - CHRONOPOST_PRODUIT
     depends_on:
       - "mongodb"
     # Journaux du serveur (requêtes, pseudos) : 5 × 10 Mo au plus, les plus anciens sont effacés
