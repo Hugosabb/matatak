@@ -250,9 +250,9 @@ def confirmation(commande: dict, prix: dict) -> EmailMessage:
     ]
     if retrait and phrase_contact_noel(prix):
         paragraphes.append(phrase_contact_noel(prix))
-    if prix.get("carte_sapin"):
+    if boutique.carte_sapin(prix):
         # pour tous les acheteurs : la carte à imprimer si le jeu est un cadeau (Hugo, 14/12)
-        paragraphes.append((CARTE_SAPIN, adresse_absolue(prix["carte_sapin"])))
+        paragraphes.append((CARTE_SAPIN, adresse_absolue(boutique.carte_sapin(prix))))
     paragraphes += [
         "Vous pouvez changer d'avis : vous avez 14 jours après la réception pour nous retourner le jeu, et vous "
         "êtes remboursé. Nos conditions générales de vente sont jointes à cet e-mail.",

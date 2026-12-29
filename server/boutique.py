@@ -59,6 +59,19 @@ LIBELLE_AVANT_NOEL = "Vous l'aimeriez avant Noël ?"
 AVANT_NOEL = {"oui": "Oui, si possible", "non": "Pas pressé"}
 
 
+def temps_de_noel(quand: datetime | None = None) -> bool:
+    """Du 15 novembre au 24 décembre, heure de Paris. Le reste de l'année, rien ne parle de Noël (question au
+    paiement, contact pour un cadeau, carte du sapin) ; tout revient seul à la saison suivante (29/12/2026).
+    """
+    jour = (quand or datetime.now(timezone.utc)).astimezone(ZoneInfo("Europe/Paris"))
+    return (11, 15) <= (jour.month, jour.day) <= (12, 24)
+
+
+def carte_sapin(prix: dict) -> str:
+    """La carte à imprimer si le jeu est un cadeau (`carte_sapin` de precommande.json), "" hors du temps de Noël."""
+    return (prix.get("carte_sapin") or "") if temps_de_noel() else ""
+
+
 def phrase_retrait(prix: dict) -> str:
     """Quand et comment a lieu la remise en main propre (`retrait.phrase` de precommande.json), sinon la date."""
     retrait = prix.get("retrait") or {}
@@ -77,7 +90,10 @@ def contact_noel(prix: dict) -> list:
     """Où nous écrire pour un cadeau de Noël (`contact` de precommande.json) : [(moyen, valeur)], dans l'ordre
     e-mail (`courriel`), Instagram (`instagram`, sans @) puis SMS (`sms`) ; un moyen vide n'est pas proposé.
     16/12/2026 (Hugo) : e-mail et Instagram, pour une réponse directe ; pas de SMS tant que la carte SIM manque.
+    Rien hors du temps de Noël.
     """
+    if not temps_de_noel():
+        return []
     contact = prix.get("contact") or {}
     moyens = []
     for moyen in ("courriel", "instagram", "sms"):
@@ -542,15 +558,18 @@ async def creer_session(
         params["name_collection"] = {"individual": {"enabled": True}}
         # « Vous l'aimeriez avant Noël ? » : une réponse obligatoire, « Pas pressé » ne coûte qu'un clic ; valeurs
         # alphanumériques (limite de Stripe), libellés montrés au client
-        params["custom_fields"] = [
-            {
-                "key": "noel",
-                "label": {"type": "custom", "custom": LIBELLE_AVANT_NOEL},
-                "type": "dropdown",
-                "optional": False,
-                "dropdown": {"options": [{"label": t, "value": v} for v, t in AVANT_NOEL.items()]},
-            }
-        ]
+        if temps_de_noel():
+            params["custom_fields"] = [
+                {
+                    "key": "noel",
+                    "label": {"type": "custom", "custom": LIBELLE_AVANT_NOEL},
+                    "type": "dropdown",
+                    "optional": False,
+                    "dropdown": {
+                        "options": [{"label": t, "value": v} for v, t in AVANT_NOEL.items()]
+                    },
+                }
+            ]
     elif relais:
         # point relais choisi sur notre page (Hugo, 24/11) : Stripe ne demande que le nom, pas d'adresse
         params["name_collection"] = {"individual": {"enabled": True}}

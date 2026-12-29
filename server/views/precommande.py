@@ -131,7 +131,7 @@ def _contact(prix: dict) -> dict:
     lien si vide)."""
     return {
         "contact_noel": phrase_contact_noel(prix),
-        "carte_sapin": prix.get("carte_sapin") or "",
+        "carte_sapin": boutique.carte_sapin(prix),
     }
 
 

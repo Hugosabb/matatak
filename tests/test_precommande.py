@@ -215,6 +215,23 @@ PRIX_EXPRESS_VAGUES = {
 }
 
 
+class TempsDeNoelTestCase(unittest.TestCase):
+    def test_du_15_novembre_au_24_decembre_heure_de_paris(self):
+        """Hors de ces dates, rien ne parle de Noël ; l'année suivante, tout revient seul."""
+        from datetime import datetime
+
+        for quand, attendu in (
+            ("2026-11-14T23:59:00+01:00", False),
+            ("2026-11-15T00:00:00+01:00", True),
+            ("2026-12-24T23:30:00+01:00", True),
+            ("2026-12-24T23:30:00+00:00", False),  # déjà le 25 à Paris
+            ("2026-12-29T05:00:00+01:00", False),
+            ("2027-06-01T12:00:00+02:00", False),
+            ("2027-12-01T12:00:00+01:00", True),
+        ):
+            self.assertEqual(boutique.temps_de_noel(datetime.fromisoformat(quand)), attendu, quand)
+
+
 class BandeauPromoTestCase(unittest.TestCase):
     """Bandeau des promotions (Hugo, 21/12/2026) : le message du moment, rien si les commandes sont fermées."""
 
@@ -750,6 +767,7 @@ class PrecommandeTestCase(AioHTTPTestCase):
         self.assertEqual(message, "Commande : remise en main propre à Caen. " + PHRASE_REMISE)
         self.assertNotIn("Pion Magique", json.dumps(params, ensure_ascii=False))
 
+    @mock.patch.object(boutique, "temps_de_noel", lambda quand=None: True)
     async def test_question_avant_noel_pour_la_remise_en_main_propre_seulement(self):
         """Liste déroulante de Stripe « Vous l'aimeriez avant Noël ? » : remise en main propre seulement."""
         appels = []
@@ -861,7 +879,9 @@ class PrecommandeTestCase(AioHTTPTestCase):
         )
         ligne = commandes._ligne(await get_app_state(self.app).db.commande.find_one({}))
         self.assertEqual(ligne["lignes_adresse"], ["1 rue des Lilas", "Bât. B"])
-        self.assertEqual((ligne["code_postal"], ligne["ville"], ligne["pays"]), ("14000", "Caen", ""))
+        self.assertEqual(
+            (ligne["code_postal"], ligne["ville"], ligne["pays"]), ("14000", "Caen", "")
+        )
         self.assertEqual(ligne["adresse"], "1 rue des Lilas, Bât. B, 14000, Caen, FR")  # export CSV
         with mock.patch.object(commandes, "_admin", commandes.get_user_context):
             page = await (await self.client.get("/precommande/commandes")).text()
@@ -924,6 +944,7 @@ class PrecommandeTestCase(AioHTTPTestCase):
                 self.assertTrue((await rep.json())["cgv_manquantes"])
         self.assertEqual(appels, [])  # Stripe n'a pas été appelé
 
+    @mock.patch.object(boutique, "temps_de_noel", lambda quand=None: False)
     async def test_sans_recherche_des_relais_le_client_peut_indiquer_son_relais(self):
         """Pas de compte Chronopost : Stripe demande l'adresse, et un champ facultatif pour le relais souhaité."""
         appels = []
@@ -936,13 +957,13 @@ class PrecommandeTestCase(AioHTTPTestCase):
         self.assertLessEqual(len(champ["label"]["custom"]), 50)  # limite de Stripe
         self.assertIn("le plus proche", params["custom_text"]["shipping_address"]["message"])
         self.assertIn("Commande : expédition", params["custom_text"]["submit"]["message"])
-        # remise en main propre : ni adresse ni champ de relais (seulement la question « avant Noël »)
+        # remise en main propre : ni adresse, ni champ de relais, ni question sur Noël le reste de l'année
         with self.cles(), mock.patch.object(boutique, "stripe", faux_stripe(appels=appels)):
             await self.client.post(
                 "/precommande/paiement",
                 json={"panier": [{"cle": "jeu", "n": 1}], "livraison": "retrait", "cgv": True},
             )
-        self.assertEqual([c["key"] for c in appels[-1][2]["custom_fields"]], ["noel"])
+        self.assertNotIn("custom_fields", appels[-1][2])
         self.assertNotIn("shipping_address", appels[-1][2].get("custom_text", {}))
 
     def test_relais_souhaite_et_cgv_gardes_dans_la_commande(self):
@@ -1489,6 +1510,7 @@ class OuvertureTestCase(AioHTTPTestCase):
         self.assertNotIn("Mode test", page)
 
 
+@mock.patch.object(boutique, "temps_de_noel", lambda quand=None: True)
 class RemiseEnMainPropreTestCase(AioHTTPTestCase):
     """Nuit du 15/12/2026 (Hugo, 14/12) : remise en main propre à Caen à la place du retrait au Pion Magique, SMS
     « Un cadeau pour Noël ? » (rien tant que le numéro est vide), carte à imprimer sous le sapin pour tous, et
@@ -1700,6 +1722,27 @@ class RemiseEnMainPropreTestCase(AioHTTPTestCase):
             # « avant Noël » seulement dans « peut-être avant Noël » et la question du SMS
             reste = texte.replace("peut-être avant Noël", "").replace("Un cadeau pour Noël", "")
             self.assertNotIn("avant Noël", reste)
+
+    async def test_plus_un_mot_de_noel_le_reste_de_l_annee(self):
+        """29/12/2026 : la page de commande demandait encore « Un cadeau pour Noël ? » quatre jours après."""
+        prix = dict(
+            PRIX,
+            contact={"courriel": "contact@matatak.org", "instagram": "_matatak"},
+            retrait=dict(PRIX["retrait"], phrase="Nous vous écrivons pour convenir d'un lieu."),
+        )
+        self.reglages(**prix)
+        await get_app_state(self.app).db.commande.insert_one(
+            {**self.commande(), "_id": "cs_test_r", "statut": "payee"}
+        )
+        with mock.patch.object(boutique, "temps_de_noel", lambda quand=None: False):
+            for url in ("/precommande", "/precommande/merci?session_id=cs_test_r"):
+                page = await (await self.client.get(url)).text()
+                self.assertIn("Nous vous écrivons pour convenir d", page)
+                self.assertNotIn("Noël&nbsp;?", page)
+                self.assertNotIn("sapin", page)
+            courriel = "\n".join(self.corps(courriels.confirmation(self.commande(), prix)))
+        self.assertNotIn("Noël", courriel)
+        self.assertNotIn("sapin", courriel)
 
     async def test_ni_notes_internes_ni_codes_dans_la_page(self):
         """Le script du panier ne reçoit que les prix : ni les notes de precommande.json, ni les codes promo."""
