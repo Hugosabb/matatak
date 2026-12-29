@@ -7,9 +7,12 @@ comptes du site : connexion gardée 30 jours, 10 essais ratés en 15 min bloquen
 serveur ; une connexion déjà ouverte n'est pas touchée), chaque connexion et chaque essai raté dans les journaux.
 Sinon, comme avant : réservé aux comptes de la variable ADMINS, les autres reçoivent un 404.
 
-    GET  /precommande/commandes          la liste
+    GET  /precommande/commandes          le tableau (triable, avec recherche et filtres : templates/page_commandes.html)
     GET  /precommande/commandes.csv      l'export (séparateur « ; », UTF-8 avec BOM : Excel l'ouvre tel quel)
-    POST /precommande/commandes/nouvelle {ids: [...], etape, suivi?, texte?}  -> envoie un e-mail à chacune
+    POST /precommande/commandes/nouvelle {ids: [...], etape, suivi?, texte?}  -> envoie un e-mail à chacune, ou la range
+                                         sans écrire au client (SANS_COURRIEL)
+    POST /precommande/commandes/nom      {id, prenom, nom}  -> la bonne séparation du nom (bouton ⇄), gardée en base
+    POST /precommande/commandes/relais   {id, relais}  -> le relais choisi par nous quand le client n'en a pas choisi
     GET  /precommande/commandes/connexion, POST (identifiant, mot_de_passe), POST /precommande/commandes/deconnexion
 """
 
@@ -25,6 +28,7 @@ import logging
 import os
 import re
 import time
+from collections import Counter
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -34,7 +38,10 @@ from aiohttp import web
 
 import boutique
 import courriels
+import etiquettes
 import mot_de_passe
+import noms
+import relais
 from pychess_global_app_state_utils import get_app_state
 from settings import ADMINS
 from views import get_user_context
@@ -54,6 +61,19 @@ def cellule_csv(v: str) -> str:
 
 
 PARIS = ZoneInfo("Europe/Paris")
+# étapes rangées sans écrire au client : Chronopost lui a déjà écrit, ou le jeu a été remis de la main à la main
+SANS_COURRIEL = {
+    "faite": "Déjà envoyée ou remise",
+    "a_faire": "Remettre dans « à expédier »",
+}
+ETAPES_COURTES = {
+    "fabrication": "En fabrication",
+    "expediee": "Expédiée",
+    "main_propre": "Rendez-vous donné",
+    "retard": "Retard annoncé",
+    "nouvelle": "Nouvelle envoyée",
+    "faite": "Envoyée ou remise",
+}
 STATUTS = {
     "payee": "payée",
     "en_attente": "en attente",
@@ -206,20 +226,47 @@ async def deconnexion(request):
     raise web.HTTPFound("/precommande/commandes/connexion")
 
 
+def _article(x: dict) -> str:
+    """« 1 jeu », « 2 jeux », « 1 jeu + les 4 extensions », « 1 × Extension Été » : court, pour le tableau."""
+    n = x.get("n", 1)
+    nom_court = courriels.nom_article(x.get("cle", "")).replace("MATATAK, le jeu", "jeu", 1)
+    if nom_court.startswith("jeu"):
+        return "%d jeu%s%s" % (n, "x" if n > 1 else "", nom_court[3:])
+    return "%d × %s" % (n, nom_court)
+
+
+def _vue(c: dict) -> str:
+    """Le filtre de la page où se range la commande."""
+    if c.get("statut") != "payee" or c.get("test"):
+        return "autres"
+    if c.get("etape") in ("expediee", "faite"):
+        return "faites"
+    return "main_propre" if c.get("mode_livraison") == "retrait" else "expedier"
+
+
 def _ligne(c: dict, prix: dict | None = None) -> dict:
     a = c.get("adresse") or {}
-    relais = c.get("relais") or {}
+    choisi = c.get("relais") or {}
+    # le client écrit son nom dans une seule case ; le formulaire du transporteur en a deux (Hugo, 23 et 29/12)
+    separe = noms.separer(c.get("nom") or "", c.get("email") or "", c.get("nom_separe"))
     return {
         "id": c["_id"],
         "numero": str(c["_id"])[-8:].upper(),
+        "vue": _vue(c),
         "cree": heure_de_paris(c.get("cree")),
         "nom": c.get("nom") or "",
+        "prenom": separe["prenom"],
+        "nom_famille": separe["nom"],
+        "nom_sur": separe["sur"],
+        "nom_choix": separe["choix"],
         "email": c.get("email") or "",
         "telephone": c.get("telephone") or "",
+        "telephone_local": etiquettes.telephone_local(c.get("telephone")),
         "articles": " ; ".join(
             "%d × %s" % (x.get("n", 1), courriels.nom_article(x.get("cle", "")))
             for x in c.get("panier", [])
         ),
+        "articles_courts": " + ".join(_article(x) for x in c.get("panier", [])),
         # express : la vague de l'heure de la commande dit le jour d'envoi (Hugo, 20/12 : mardi 22 ou mercredi 23)
         "mode": {
             "retrait": "Remise en main propre",
@@ -234,7 +281,7 @@ def _ligne(c: dict, prix: dict | None = None) -> dict:
         # remise en main propre : la réponse à « Vous l'aimeriez avant Noël ? » (« Oui, si possible », « Pas pressé »)
         "avant_noel": boutique.AVANT_NOEL.get(c.get("avant_noel") or "", ""),
         # relais choisi dans le panier, sinon celui tapé chez Stripe (champ facultatif), sinon rien : le plus proche
-        "relais": " ".join(x for x in (relais.get("id"), relais.get("nom")) if x)
+        "relais": " ".join(x for x in (choisi.get("id"), choisi.get("nom")) if x)
         or ("Souhaité : " + c["relais_souhaite"] if c.get("relais_souhaite") else ""),
         "adresse": ", ".join(
             x
@@ -247,22 +294,17 @@ def _ligne(c: dict, prix: dict | None = None) -> dict:
             )
             if x
         ),
-        # les mêmes, champ par champ, à copier d'un toucher dans le formulaire du transporteur (Hugo, 22/12)
-        "champs_adresse": [
-            x
-            for x in (
-                a.get("line1"),
-                a.get("line2"),
-                a.get("postal_code"),
-                a.get("city"),
-                a.get("country") if a.get("country") != "FR" else "",
-            )
-            if x
-        ],
+        # les mêmes, champ par champ, à copier d'un clic dans le formulaire du transporteur (Hugo, 22/12)
+        "lignes_adresse": etiquettes.lignes_adresse(a.get("line1"), a.get("line2")),
+        "code_postal": a.get("postal_code") or "",
+        "ville": a.get("city") or "",
+        "pays": a.get("country") if a.get("country") not in (None, "FR") else "",
         "relais_souhaite": c.get("relais_souhaite") or "",
-        "relais_id": relais.get("id") or "",
-        "relais_nom": relais.get("nom") or "",
+        "relais_id": choisi.get("id") or "",
+        "relais_nom": choisi.get("nom") or "",
+        "relais_par_nous": bool(c.get("relais_par_nous")),
         "total": boutique.euros_texte(c["total"]) if c.get("total") is not None else "",
+        "total_tri": c.get("total") if c.get("total") is not None else "",
         "code": c.get("code") or "",
         "statut": c.get("statut") or "",
         "statut_texte": STATUTS.get(c.get("statut"), c.get("statut") or "")
@@ -273,7 +315,10 @@ def _ligne(c: dict, prix: dict | None = None) -> dict:
             else ""
         ),
         "etape": c.get("etape") or "",
+        "etape_texte": ETAPES_COURTES.get(c.get("etape"), c.get("etape") or ""),
+        "etape_le": heure_de_paris(c.get("etape_le")),
         "suivi": c.get("suivi") or "",
+        "lien_suivi": courriels.SUIVI_CHRONOPOST % c["suivi"] if c.get("suivi") else "",
         "test": bool(c.get("test")),
     }
 
@@ -302,9 +347,12 @@ async def liste(request):
             "title": "Commandes · MATATAK",
             "commandes": commandes,
             "nb_payees": sum(1 for c in commandes if c["statut"] == "payee"),
+            "nb_vues": Counter(c["vue"] for c in commandes),
             "courriels_en_attente": attente,
             "smtp_pret": courriels.reglages() is not None,
             "etapes": courriels.ETAPES,
+            "sans_courriel": SANS_COURRIEL,
+            "relais_actif": relais.actif(),
             "etapes_avec_texte": list(courriels.ETAPES_AVEC_TEXTE),
         }
     )
@@ -331,6 +379,11 @@ async def export_csv(request):
         ("code", "Code"),
         ("suivi", "Suivi"),
         ("test", "Test"),
+        # ajoutées à la fin (29/12/2026) : outils/fiche-expedition.py (dépôt privé) lit les colonnes par leur nom
+        ("prenom", "Prénom"),
+        ("nom_famille", "Nom de famille"),
+        ("code_postal", "Code postal"),
+        ("ville", "Ville"),
     ]
     sortie = io.StringIO()
     w = csv.writer(sortie, delimiter=";")
@@ -366,7 +419,7 @@ async def nouvelle(request):
             not isinstance(ids, list)
             or not ids
             or not all(isinstance(i, str) for i in ids)
-            or etape not in courriels.ETAPES
+            or etape not in {**courriels.ETAPES, **SANS_COURRIEL}
             or (etape == "expediee" and (len(ids) != 1 or not suivi))
             or (etape in courriels.ETAPES_AVEC_TEXTE and not texte)
             or len(suivi) > 40
@@ -380,6 +433,14 @@ async def nouvelle(request):
     resultats = {}
     for i in ids:
         c = await db.commande.find_one({"_id": i, "statut": "payee"})
+        if c and etape in SANS_COURRIEL:
+            maj = {
+                "etape": "" if etape == "a_faire" else etape,
+                "etape_le": datetime.now(timezone.utc),
+            }
+            await db.commande.update_one({"_id": i}, {"$set": maj})
+            resultats[i] = "rangee"
+            continue
         if not c or not c.get("email"):
             resultats[i] = "introuvable"
             continue
@@ -390,3 +451,45 @@ async def nouvelle(request):
             maj["suivi"] = suivi
         await db.commande.update_one({"_id": i}, {"$set": maj})
     return web.json_response({"resultats": resultats})
+
+
+async def nom(request):
+    """Garde la séparation prénom / nom choisie sur la page (bouton ⇄) ; seulement une de celles que nous proposons."""
+    await _admin(request)
+    try:
+        corps = await request.json()
+        i, choix = corps["id"], [corps["prenom"], corps["nom"]]
+        if not isinstance(i, str) or not all(isinstance(x, str) for x in choix):
+            raise ValueError
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+        return web.json_response({"erreur": "Demande invalide."}, status=400)
+    db = get_app_state(request.app).db
+    c = await db.commande.find_one({"_id": i})
+    if not c or choix not in noms.separer(c.get("nom") or "", c.get("email") or "")["choix"]:
+        return web.json_response({"erreur": "Commande ou nom introuvable."}, status=404)
+    await db.commande.update_one({"_id": i}, {"$set": {"nom_separe": choix}})
+    return web.json_response({"prenom": choix[0], "nom": choix[1]})
+
+
+async def choisir_relais(request):
+    """Garde le relais choisi sur la page, pour une commande en relais dont le client n'a pas choisi le sien. Un relais
+    choisi par nous se change ; celui du client, jamais."""
+    await _admin(request)
+    try:
+        corps = await request.json()
+        i, choisi = corps["id"], relais.relais_valide(corps["relais"])
+        if not isinstance(i, str) or not choisi:
+            raise ValueError
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+        return web.json_response({"erreur": "Demande invalide."}, status=400)
+    maj = await get_app_state(request.app).db.commande.update_one(
+        {
+            "_id": i,
+            "mode_livraison": {"$nin": ["retrait", "express"]},
+            "$or": [{"relais.id": None}, {"relais_par_nous": True}],
+        },
+        {"$set": {"relais": choisi, "relais_par_nous": True}},
+    )
+    if not maj.matched_count:
+        return web.json_response({"erreur": "Commande introuvable."}, status=404)
+    return web.json_response({"relais": choisi})

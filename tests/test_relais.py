@@ -5,6 +5,8 @@ import os
 import unittest
 from unittest import mock
 
+import aiohttp
+
 import relais
 
 REPONSE = """<?xml version="1.0"?>
@@ -53,3 +55,75 @@ class RelaisTest(unittest.TestCase):
             {**bon, "nom": "n" * 200},
         ):
             self.assertIsNone(relais.relais_valide(mauvais), mauvais)
+
+
+REFUS = """<?xml version="1.0"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body>
+<ns1:recherchePointChronopostInterResponse xmlns:ns1="http://cxf.rechercheBt.soap.chronopost.fr/"><return>
+<errorCode>1500</errorCode><errorMessage>invalid account or password</errorMessage>
+</return></ns1:recherchePointChronopostInterResponse></soap:Body></soap:Envelope>"""
+
+
+class FausseSession:
+    """À la place d'aiohttp.ClientSession : garde la question posée à Chronopost et rend la réponse donnée."""
+
+    questions: list = []
+    status, corps = 200, REPONSE
+
+    def __init__(self, **_options):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_erreur):
+        return False
+
+    def get(self, adresse, params):
+        self.questions.append((adresse, params))
+        return self
+
+    async def text(self):
+        return self.corps
+
+
+class AppelTest(unittest.IsolatedAsyncioTestCase):
+    """L'appel à Chronopost, vérifié avec le vrai service et son compte d'essai public le 29/12/2026."""
+
+    def setUp(self):
+        FausseSession.questions = []
+        for p in (
+            mock.patch.object(aiohttp, "ClientSession", FausseSession),
+            mock.patch.dict(
+                os.environ,
+                {
+                    "CHRONOPOST_COMPTE": "00000000",
+                    "CHRONOPOST_MOT_DE_PASSE": "essai",
+                    "CHRONOPOST_PRODUIT": "",
+                },
+            ),
+        ):
+            p.start()
+            self.addCleanup(p.stop)
+
+    async def test_question_posee(self):
+        r = await relais.chercher("14000", "Caen", "1 rue A")
+        self.assertEqual(r[0]["id"], "1234A")
+        params = FausseSession.questions[0][1]
+        self.assertEqual((params["address"], params["productCode"]), ("1 rue A", "86"))
+
+    async def test_sans_adresse_le_champ_n_est_pas_envoye(self):
+        """Vide, il fait répondre « erreur 500 » à Chronopost ; absent, le service cherche autour de la ville."""
+        await relais.chercher("14000", "Caen")
+        self.assertNotIn("address", FausseSession.questions[0][1])
+
+    async def test_code_du_produit_reglable(self):
+        with mock.patch.dict(os.environ, {"CHRONOPOST_PRODUIT": "5X"}):
+            await relais.chercher("14000", "Caen")
+        self.assertEqual(FausseSession.questions[0][1]["productCode"], "5X")
+
+    async def test_mot_de_passe_refuse(self):
+        """Avant, un mauvais mot de passe donnait « aucun relais près de chez vous » sans rien dire."""
+        with mock.patch.object(FausseSession, "corps", REFUS):
+            with self.assertRaisesRegex(RuntimeError, "invalid account or password .code 1500."):
+                await relais.chercher("14000", "Caen")

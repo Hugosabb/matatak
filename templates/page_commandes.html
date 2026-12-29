@@ -1,16 +1,20 @@
 {% extends "template.html" %}
 {% block content %}
-{#- un champ (nom, rue, code postal…) copié d'un toucher, pour le formulaire du transporteur (22/12/2026) -#}
-{%- macro copie(texte) -%}<button type="button" class="copie" title="Copier">{{ texte }}</button>{%- endmacro %}
-{#- Commandes de la précommande (server/views/commandes.py) : page de connexion à part, ou ADMINS -#}
+{#- Commandes de la précommande (server/views/commandes.py) : page de connexion à part, ou ADMINS.
+    Tableau (29/12/2026) : trier d'un clic sur un titre, chercher, filtrer ; chaque case se copie d'un clic, dans l'ordre du
+    formulaire du transporteur. Le script reste simple (pas de « ?? » ni de « ?. ») : la page sert aussi sur un vieux Mac. -#}
+{%- macro copie(texte, classe='') -%}<button type="button" class="copie{{ classe }}" title="Copier">{{ texte }}</button>{%- endmacro %}
+{%- set colonnes = [('date', 'Commande'), ('nom', 'Nom'), ('prenom', 'Prénom'), ('rue', 'Adresse'), ('cp', 'Code postal'), ('ville', 'Ville'),
+  ('contact', 'Téléphone et e-mail'), ('mode', 'Livraison'), ('articles', 'Articles'), ('total', 'Total'), ('etape', 'Étape')] %}
+{%- set vues = [('toutes', 'Toutes'), ('expedier', 'À expédier'), ('main_propre', 'En main propre'), ('faites', 'Envoyées ou remises'), ('autres', 'Non payées et tests')] %}
 <main class="commandes">
   <header>
-    <h1>Commandes</h1>
-    <p>{{ nb_payees }} payée{{ 's' if nb_payees > 1 }} sur {{ commandes|length }}.
-      <a class="mt-btn mt-btn-petit mt-btn-or" href="/precommande/commandes.csv">Exporter (CSV)</a>
+    <div class="titre"><h1>Commandes</h1>
+      <p>{{ nb_payees }} payée{{ 's' if nb_payees > 1 }} sur {{ commandes|length }}</p>
+      <a class="lien" href="/precommande/commandes.csv">Exporter (CSV)</a>
       {%- if deconnexion_commandes %}
-      <button type="submit" form="deconnexion-commandes" class="mt-btn mt-btn-petit">Se déconnecter</button>
-      {%- endif %}</p>
+      <button type="submit" form="deconnexion-commandes" class="lien">Se déconnecter</button>
+      {%- endif %}</div>
     {%- if deconnexion_commandes %}
     <form id="deconnexion-commandes" method="post" action="/precommande/commandes/deconnexion" hidden></form>
     {%- endif %}
@@ -21,83 +25,220 @@
     {%- endif %}
   </header>
 
-  <form class="nouvelle" novalidate>
-    <h2>Envoyer une nouvelle aux commandes cochées</h2>
-    <label>Étape
-      <select name="etape">
-        {%- for cle, (sujet, _modele) in etapes.items() %}<option value="{{ cle }}">{{ sujet }}</option>{% endfor %}
-      </select></label>
-    <label class="pour-suivi">Numéro de suivi Chronopost (une seule commande) <input name="suivi" maxlength="40"></label>
-    <label class="pour-texte">Votre message <textarea name="texte" rows="3" maxlength="2000"></textarea></label>
-    <button type="submit" class="mt-btn mt-btn-petit mt-btn-or">Envoyer</button>
-    <p class="resultat" role="status"></p>
-  </form>
+  <div class="outils">
+    <input type="search" class="chercher" placeholder="Chercher un nom, une ville, un numéro…" aria-label="Chercher une commande" autocomplete="off">
+    <div class="vues" role="group" aria-label="Quelles commandes afficher">
+      {%- for cle, titre in vues %}
+      <button type="button" data-vue="{{ cle }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ titre }} <b>{{ commandes|length if cle == 'toutes' else nb_vues[cle] }}</b></button>
+      {%- endfor %}
+    </div>
+    <label class="trier">Trier par
+      <select>{% for cle, titre in colonnes %}<option value="{{ cle }}">{{ titre }}</option>{% endfor %}</select></label>
+  </div>
+  <p class="aide">Un clic copie une case, puis la touche Entrée copie la suivante, entourée d'or. Cochez des commandes pour écrire aux clients ou les ranger.</p>
 
   <div class="tableau">
   <table>
-    <thead><tr><th><input type="checkbox" class="tout" aria-label="Tout cocher"></th><th>N°</th><th>Date</th><th>Client</th><th>Articles</th><th>Livraison</th><th>Total</th><th>Paiement</th><th>Étape</th></tr></thead>
+    <thead><tr><th class="choix"><input type="checkbox" class="tout" aria-label="Tout cocher"></th>
+      {%- for cle, titre in colonnes %}<th data-cle="{{ cle }}" aria-sort="{{ 'descending' if cle == 'date' else 'none' }}"><button type="button">{{ titre }}</button></th>{% endfor %}</tr></thead>
     <tbody>
     {%- for c in commandes %}
-      <tr class="{{ c.statut }}{% if c.test %} test{% endif %}">
-        <td><input type="checkbox" value="{{ c.id }}" {% if c.statut != 'payee' %}disabled{% endif %} aria-label="Choisir {{ c.numero }}"></td>
-        <td>{{ c.numero }}{% if c.test %} <small>test</small>{% endif %}</td>
-        <td>{{ c.cree.strftime('%d/%m %H:%M') if c.cree else '' }}</td>
-        <td>{% if c.nom %}{{ copie(c.nom) }}{% endif %}<br><small>{% if c.email %}{{ copie(c.email) }}{% endif %}{% if c.telephone %}{{ copie(c.telephone) }}{% endif %}</small></td>
-        <td>{{ c.articles }}{% if c.code %}<br><small>code {{ c.code }}</small>{% endif %}</td>
-        <td>{{ c.mode }}
-          {%- if c.relais_id or c.relais_nom %}<br><small>Relais {% if c.relais_id %}{{ copie(c.relais_id) }}{% endif %}{% if c.relais_nom %}{{ copie(c.relais_nom) }}{% endif %}</small>
-          {%- elif c.relais_souhaite %}<br><small>Relais souhaité : {{ copie(c.relais_souhaite) }}</small>{% endif %}
-          {%- if c.champs_adresse %}<br><small>{% for x in c.champs_adresse %}{{ copie(x) }}{% endfor %}<button type="button" class="copie entiere" title="Copier l'adresse entière" data-copie="{{ ([c.nom] + c.champs_adresse) | select | join('\n') }}">Tout</button></small>{% endif %}{% if c.avant_noel %}<br><small class="noel{% if c.avant_noel != 'Pas pressé' %} oui{% endif %}">Avant Noël&nbsp;? {{ c.avant_noel }}</small>{% endif %}</td>
-        <td>{{ c.total }}</td>
-        <td>{{ c.statut_texte }}</td>
-        <td>{{ c.etape }}{% if c.suivi %}<br><small>{{ c.suivi }}</small>{% endif %}</td>
+      <tr class="{{ c.statut }}{% if c.test %} test{% endif %}" data-id="{{ c.id }}" data-vue="{{ c.vue }}" data-client="{{ c.nom }}">
+        <td class="choix"><input type="checkbox" value="{{ c.id }}" {% if c.statut != 'payee' %}disabled{% endif %} aria-label="Choisir la commande {{ c.numero }}"></td>
+        <td class="date" data-tri="{{ c.cree.isoformat() if c.cree else '' }}">{{ c.cree.strftime('%d/%m') if c.cree else '' }} <small>{{ c.cree.strftime('%H:%M') if c.cree else '' }}</small><div>{{ copie(c.numero, ' numero') }}{% if c.test %} <small>test</small>{% endif %}</div></td>
+        <td class="nom" data-titre="Nom">{% if c.nom_famille %}{{ copie(c.nom_famille) }}{% endif %}
+          {%- if c.nom_choix|length > 1 %}<button type="button" class="echanger{% if not c.nom_sur %} douteux{% endif %}" data-choix="{{ c.nom_choix|tojson|forceescape }}" title="{% if not c.nom_sur %}Le nom et le prénom sont peut-être inversés. {% endif %}Changer la séparation du nom et du prénom" aria-label="Changer la séparation du nom et du prénom">⇄{% if not c.nom_sur %} ?{% endif %}</button>{% endif %}</td>
+        <td class="prenom" data-titre="Prénom">{% if c.prenom %}{{ copie(c.prenom) }}{% endif %}</td>
+        <td class="rue" data-titre="Adresse">{% for x in c.lignes_adresse %}<div>{{ copie(x) }}</div>{% endfor %}
+          {%- if c.lignes_adresse %}<button type="button" class="copie entiere" title="Copier le nom et l'adresse entière" data-copie="{{ ([c.nom] + c.lignes_adresse + [(c.code_postal ~ ' ' ~ c.ville)|trim, c.pays]) | select | join('\n') }}">Tout</button>{% endif %}</td>
+        <td class="cp" data-titre="Code postal">{% if c.code_postal %}{{ copie(c.code_postal) }}{% endif %}</td>
+        <td class="ville" data-titre="Ville">{% if c.ville %}{{ copie(c.ville) }}{% endif %}{% if c.pays %}{{ copie(c.pays) }}{% endif %}</td>
+        <td class="contact" data-titre="Contact" data-tri="{{ c.email }}">{% if c.telephone_local %}<div>{{ copie(c.telephone_local) }}</div>{% endif %}{% if c.email %}<div>{{ copie(c.email) }}</div>{% endif %}</td>
+        <td class="mode" data-titre="Livraison" data-tri="{{ c.mode }} {{ c.relais_nom }}">{{ 'Relais' if c.mode == 'Chronopost Relais' else c.mode }}
+          {%- if c.relais_id or c.relais_nom %}<div>{% if c.relais_id %}{{ copie(c.relais_id) }}{% endif %}{% if c.relais_nom %}{{ copie(c.relais_nom) }}{% endif %}
+          {%- if relais_actif and c.relais_par_nous and c.vue == 'expedier' %}<button type="button" class="lien relais">Changer</button>{% endif %}</div>
+          {%- else %}{% if c.relais_souhaite %}<div><small>Souhaité :</small> {{ copie(c.relais_souhaite) }}</div>{% endif %}
+          {%- if relais_actif and c.code_postal and c.mode == 'Chronopost Relais' and c.vue == 'expedier' %}<div><button type="button" class="lien relais">Choisir le relais</button></div>{% endif %}{% endif %}
+          {%- if c.avant_noel %}<div><small class="noel{% if c.avant_noel != 'Pas pressé' %} oui{% endif %}">Avant Noël&nbsp;? {{ c.avant_noel }}</small></div>{% endif %}</td>
+        <td class="articles" data-titre="Articles">{{ c.articles_courts }}{% if c.code %}<div><small>code {{ c.code }}</small></div>{% endif %}</td>
+        <td class="total" data-titre="Total" data-tri="{{ c.total_tri }}">{{ c.total }}{% if c.statut != 'payee' or c.statut_texte != 'payée' %}<div><small>{{ c.statut_texte }}</small></div>{% endif %}</td>
+        <td class="etape" data-titre="Étape">{{ c.etape_texte }}{% if c.etape_texte and c.etape_le %} <small>{{ c.etape_le.strftime('%d/%m') }}</small>{% endif %}
+          {%- if c.suivi %}<div>{{ copie(c.suivi) }}<a href="{{ c.lien_suivi }}" target="_blank" rel="noopener noreferrer">Suivre</a></div>{% endif %}</td>
       </tr>
-    {%- else %}
-      <tr><td colspan="9">Aucune commande pour l'instant.</td></tr>
     {%- endfor %}
     </tbody>
   </table>
+  <p class="rien" {% if commandes %}hidden{% endif %}>Aucune commande{% if commandes %} ne correspond.{% else %} pour l'instant.{% endif %}</p>
   </div>
+
+  <form class="nouvelle" novalidate hidden>
+    <div class="ligne">
+      <p class="combien" role="status"></p>
+      <label><span>Que faire ?</span>
+        <select name="etape">
+          <optgroup label="Écrire aux clients">
+          {%- for cle, (sujet, _modele) in etapes.items() %}<option value="{{ cle }}"{% if cle == 'expediee' %} selected{% endif %}>{{ sujet }}</option>{% endfor %}
+          </optgroup>
+          <optgroup label="Ranger, sans écrire aux clients">
+          {%- for cle, titre in sans_courriel.items() %}<option value="{{ cle }}">{{ titre }}</option>{% endfor %}
+          </optgroup>
+        </select></label>
+      <button type="submit" class="mt-btn mt-btn-petit mt-btn-or">Envoyer</button>
+      <button type="button" class="lien decocher">Tout décocher</button>
+    </div>
+    <fieldset class="pour-suivi"><legend>Numéro de suivi Chronopost de chaque colis (une colonne copiée d'un tableur se colle d'un coup)</legend><div class="suivis"></div></fieldset>
+    <label class="pour-texte">Votre message <textarea name="texte" rows="3" maxlength="2000"></textarea></label>
+    <p class="resultat" role="status"></p>
+  </form>
 </main>
 {% endblock %}
 {% block js %}
 <script>
-(() => {
-  const form = document.querySelector('.nouvelle'), res = form.querySelector('.resultat');
-  const cases = () => [...document.querySelectorAll('tbody input:checked')].map((i) => i.value);
-  // champ copié d'un toucher (navigator.clipboard demande https ou localhost : sinon, l'ancienne méthode)
+(function () {
+  const page = document.querySelector('main.commandes'), corps = page.querySelector('tbody'), form = page.querySelector('.nouvelle');
+  const res = form.querySelector('.resultat'), chercher = page.querySelector('.chercher'), trierPar = page.querySelector('.trier select');
+  const lignes = Array.from(corps.rows), titres = Array.from(page.querySelectorAll('th[data-cle]'));
+  const simple = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const memoire = { tri: 'date', sens: -1, vue: 'toutes' };
+  try { Object.assign(memoire, JSON.parse(localStorage.getItem('mt-commandes') || '{}')); } catch (e) { /* navigation privée */ }
+  const garder = () => { try { localStorage.setItem('mt-commandes', JSON.stringify(memoire)); } catch (e) { /* idem */ } };
+
+  // ---------- copier (navigator.clipboard demande https ou localhost : sinon, l'ancienne méthode)
   const copier = async (t) => {
-    try { await navigator.clipboard.writeText(t); return true; } catch {
-      const z = Object.assign(document.createElement('textarea'), { value: t, readOnly: true });
-      z.style.cssText = 'position:fixed;opacity:0'; document.body.append(z); z.select();
-      const ok = document.execCommand('copy'); z.remove(); return ok;
+    try { await navigator.clipboard.writeText(t); return true; } catch (e) {
+      const z = document.createElement('textarea'); z.value = t; z.readOnly = true;
+      z.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(z); z.select();
+      const ok = document.execCommand('copy'); document.body.removeChild(z); return ok;
     }
   };
-  document.querySelector('tbody').addEventListener('click', async (e) => {
-    const b = e.target.closest('button.copie');
-    if (b && await copier(b.dataset.copie ?? b.textContent)) { b.classList.add('copiee'); setTimeout(() => b.classList.remove('copiee'), 1200); }
+  const suite = (b) => { const l = Array.from(b.closest('tr').querySelectorAll('.copie:not(.entiere)')); return l[l.indexOf(b) + 1]; };
+  corps.addEventListener('click', async (e) => {
+    const b = e.target.closest('button.copie'); if (!b) return;
+    if (!await copier(b.dataset.copie || b.textContent)) return;
+    page.querySelectorAll('.copiee, .suivante').forEach((x) => { if (x.closest('tr') !== b.closest('tr')) x.classList.remove('copiee'); x.classList.remove('suivante'); });
+    b.classList.remove('copiee'); void b.offsetWidth; b.classList.add('copiee');
+    const s = b.classList.contains('entiere') ? null : suite(b);
+    if (s) { s.classList.add('suivante'); s.focus({ preventScroll: true }); }
   });
-  document.querySelector('.tout').addEventListener('change', (e) => document.querySelectorAll('tbody input:not(:disabled)').forEach((i) => { i.checked = e.target.checked; }));
-  const montrer = () => {
-    const e = form.etape.value;
-    form.querySelector('.pour-suivi').hidden = e !== 'expediee';
-    form.querySelector('.pour-texte').hidden = !{{ etapes_avec_texte | tojson }}.includes(e);
-    form.texte.placeholder = e === 'main_propre' ? 'Le lieu et le moment, par exemple : Rendez-vous samedi, entre 14 h et 17 h, à …' : '';
+
+  // ---------- nom et prénom : ⇄ passe à la séparation suivante, gardée pour tout le monde
+  corps.addEventListener('click', async (e) => {
+    const b = e.target.closest('button.echanger'); if (!b) return;
+    const l = b.closest('tr'), choix = JSON.parse(b.dataset.choix); choix.push(choix.shift());
+    b.dataset.choix = JSON.stringify(choix); b.textContent = '⇄'; b.classList.remove('douteux');
+    const ecrire = (classe, t) => { const c = l.querySelector('.' + classe + ' .copie'); if (c) { c.textContent = t; c.classList.remove('copiee'); } };
+    ecrire('prenom', choix[0][0]); ecrire('nom', choix[0][1]);
+    await fetch('/precommande/commandes/nom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: l.dataset.id, prenom: choix[0][0], nom: choix[0][1] }) });
+  });
+
+  // ---------- relais : les plus proches de l'adresse du client, un clic garde celui qu'on choisit
+  const element = (nom, classe, texte) => { const x = document.createElement(nom); if (nom === 'button') x.type = 'button'; x.className = classe; x.textContent = texte; return x; };
+  corps.addEventListener('click', async (e) => {
+    const b = e.target.closest('button.relais'); if (!b) return;
+    const l = b.closest('tr'), t = (s) => { const c = l.querySelector(s); return c ? c.textContent : ''; }, ici = b.parentNode, avant = Array.from(ici.childNodes), titre = b.textContent;
+    b.textContent = 'Recherche…'; b.disabled = true;
+    const rep = await fetch('/precommande/relais?cp=' + encodeURIComponent(t('.cp .copie')) + '&ville=' + encodeURIComponent(t('.ville .copie')) + '&adresse=' + encodeURIComponent(t('.rue .copie'))).catch(() => null);
+    const d = rep ? await rep.json().catch(() => ({})) : {};
+    b.disabled = false; b.textContent = titre;
+    if (!d.relais || !d.relais.length) { b.textContent = d.erreur || 'Aucun relais trouvé'; return; }
+    ici.textContent = ''; ici.className = 'liste-relais';
+    d.relais.slice(0, 5).forEach((r) => {
+      const x = element('button', 'proposition', ' ' + r.adresse + ', ' + r.ville + (r.distance ? ' (' + (r.distance / 1000).toLocaleString('fr', { maximumFractionDigits: 1 }) + ' km)' : ''));
+      x.insertBefore(element('b', '', r.nom), x.firstChild);
+      x.addEventListener('click', async () => {
+        const ok = await fetch('/precommande/commandes/relais', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: l.dataset.id, relais: { id: r.id, nom: r.nom, adresse: r.adresse, code_postal: r.code_postal, ville: r.ville } }) }).catch(() => ({}));
+        if (!ok.ok) { x.textContent = 'Pas enregistré : réessayez.'; return; }
+        ici.textContent = ''; ici.className = '';
+        [element('button', 'copie', r.id), element('button', 'copie', r.nom), element('button', 'lien relais', 'Changer')].forEach((c) => ici.appendChild(c));
+      });
+      ici.appendChild(x);
+    });
+    const fermer = element('button', 'proposition fermer', 'Fermer');
+    fermer.addEventListener('click', () => { ici.textContent = ''; ici.className = ''; avant.forEach((x) => ici.appendChild(x)); });
+    ici.appendChild(fermer);
+  });
+
+  // ---------- trier
+  const valeur = (l, cle) => {
+    const i = titres.findIndex((t) => t.dataset.cle === cle), c = l.cells[i + 1];
+    if (c.dataset.tri !== undefined) return cle === 'total' ? +c.dataset.tri : simple(c.dataset.tri);
+    const b = c.querySelector('.copie'); return simple((b || c).textContent.trim());
   };
-  form.etape.addEventListener('change', montrer); montrer();
+  const trier = () => {
+    const k = lignes.map((l) => [valeur(l, memoire.tri), l]), vide = (v) => v === '' || v !== v;
+    k.sort((a, b) => vide(a[0]) !== vide(b[0]) ? vide(a[0]) - vide(b[0]) // cases vides à la fin, dans les deux sens
+      : memoire.sens * (typeof a[0] === 'number' ? a[0] - b[0] : a[0].localeCompare(b[0], 'fr', { numeric: true })));
+    k.forEach((x) => corps.appendChild(x[1]));
+    titres.forEach((t) => t.setAttribute('aria-sort', t.dataset.cle !== memoire.tri ? 'none' : memoire.sens > 0 ? 'ascending' : 'descending'));
+    trierPar.value = memoire.tri;
+  };
+  const changer = (cle) => { memoire.sens = memoire.tri === cle ? -memoire.sens : cle === 'date' || cle === 'total' ? -1 : 1; memoire.tri = cle; garder(); trier(); };
+  titres.forEach((t) => t.querySelector('button').addEventListener('click', () => changer(t.dataset.cle)));
+  trierPar.addEventListener('change', () => { memoire.tri = ''; changer(trierPar.value); });
+
+  // ---------- chercher et filtrer ; une ligne cachée se décoche : on n'écrit qu'aux clients qu'on voit
+  const tout = page.querySelector('.tout'), vues = Array.from(page.querySelectorAll('.vues button'));
+  const cases = () => lignes.map((l) => l.querySelector('input:checked')).filter(Boolean);
+  const textes = lignes.map((l) => simple(l.textContent + ' ' + l.dataset.client));
+  const filtrer = () => {
+    const mots = simple(chercher.value).split(/\s+/).filter(Boolean); let n = 0;
+    lignes.forEach((l, i) => {
+      const vu = (memoire.vue === 'toutes' || l.dataset.vue === memoire.vue) && mots.every((m) => textes[i].indexOf(m) >= 0);
+      l.hidden = !vu; n += vu; if (!vu) l.querySelector('input').checked = false;
+    });
+    vues.forEach((v) => v.setAttribute('aria-pressed', String(v.dataset.vue === memoire.vue)));
+    const rien = page.querySelector('.rien'); if (lignes.length) rien.hidden = n > 0;
+    tout.checked = false; montrer();
+  };
+  chercher.addEventListener('input', filtrer);
+  vues.forEach((v) => v.addEventListener('click', () => { memoire.vue = v.dataset.vue; garder(); filtrer(); }));
+
+  // ---------- écrire aux clients cochés, ou ranger leurs commandes
+  const AVEC_TEXTE = {{ etapes_avec_texte | tojson }}, SANS_COURRIEL = {{ sans_courriel.keys() | list | tojson }}, suivis = form.querySelector('.suivis');
+  const montrer = () => {
+    const c = cases(), e = form.etape.value, dejaLa = {};
+    form.hidden = !c.length; page.classList.toggle('choisit', c.length > 0);
+    lignes.forEach((l) => l.classList.toggle('cochee', l.querySelector('input').checked));
+    form.querySelector('.combien').textContent = c.length + (c.length > 1 ? ' commandes cochées' : ' commande cochée');
+    form.querySelector('.pour-suivi').hidden = e !== 'expediee';
+    form.querySelector('.pour-texte').hidden = AVEC_TEXTE.indexOf(e) < 0;
+    form.querySelector('[type=submit]').textContent = SANS_COURRIEL.indexOf(e) < 0 ? 'Envoyer' : 'Ranger';
+    form.texte.placeholder = e === 'main_propre' ? 'Le lieu et le moment, par exemple : Rendez-vous samedi, entre 14 h et 17 h, à …' : '';
+    suivis.querySelectorAll('input').forEach((x) => { dejaLa[x.dataset.id] = x.value; }); suivis.textContent = '';
+    c.forEach((x) => {
+      const l = document.createElement('label'), s = document.createElement('span'), z = document.createElement('input');
+      s.textContent = x.closest('tr').dataset.client || x.value.slice(-8); l.appendChild(s); z.maxLength = 40; z.dataset.id = x.value; z.value = dejaLa[x.value] || ''; z.autocomplete = 'off'; l.appendChild(z); suivis.appendChild(l);
+    });
+  };
+  corps.addEventListener('change', montrer); form.etape.addEventListener('change', montrer);
+  tout.addEventListener('change', () => { lignes.forEach((l) => { const i = l.querySelector('input'); if (!l.hidden && !i.disabled) i.checked = tout.checked; }); montrer(); });
+  form.querySelector('.decocher').addEventListener('click', () => { cases().forEach((i) => { i.checked = false; }); tout.checked = false; montrer(); });
+  const champs = () => Array.from(suivis.querySelectorAll('input'));
+  suivis.addEventListener('keydown', (e) => { // Entrée (ou un lecteur de codes-barres) : au suivant, sans envoyer
+    if (e.key !== 'Enter') return; e.preventDefault(); const c = champs(), s = c[c.indexOf(e.target) + 1]; (s || form.querySelector('[type=submit]')).focus();
+  });
+  suivis.addEventListener('paste', (e) => { // une colonne de numéros collée d'un coup remplit les cases l'une après l'autre
+    const l = (e.clipboardData || window.clipboardData).getData('text').split(/[\r\n\t;]+/).map((x) => x.trim()).filter(Boolean); if (l.length < 2) return;
+    e.preventDefault(); const c = champs(), i = c.indexOf(e.target); l.forEach((x, k) => { if (c[i + k]) c[i + k].value = x; });
+  });
+  const envoyer = async (ids, etape, suivi) => {
+    const rep = await fetch('/precommande/commandes/nouvelle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: ids, etape: etape, suivi: suivi, texte: form.texte.value }) });
+    const d = await rep.json().catch(() => ({})); if (!rep.ok) throw new Error(d.erreur || 'Erreur.'); return Object.keys(d.resultats).map((i) => d.resultats[i]);
+  };
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const ids = cases();
-    if (!ids.length) { res.textContent = 'Cochez au moins une commande.'; return; }
-    if (!confirm(`Envoyer « ${form.etape.selectedOptions[0].text} » à ${ids.length} client(s) ?`)) return;
-    const rep = await fetch('/precommande/commandes/nouvelle', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids, etape: form.etape.value, suivi: form.suivi.value, texte: form.texte.value }) });
-    const d = await rep.json().catch(() => ({}));
-    if (!rep.ok) { res.textContent = d.erreur || 'Erreur.'; return; }
-    const n = Object.values(d.resultats);
-    res.textContent = `Envoyés : ${n.filter((x) => x === 'envoye').length} · gardés en attente : ${n.filter((x) => x === 'en_attente').length} · échecs : ${n.filter((x) => x === 'echec' || x === 'introuvable').length}`;
+    const ids = cases().map((i) => i.value), etape = form.etape.value, courriel = SANS_COURRIEL.indexOf(etape) < 0, n = ids.length + (ids.length > 1 ? ' clients' : ' client');
+    if (etape === 'expediee' && champs().some((x) => !x.value.trim())) { res.textContent = 'Il manque un numéro de suivi.'; return; }
+    if (!confirm(courriel ? 'Envoyer « ' + form.etape.selectedOptions[0].text + ' » à ' + n + ' ?' : form.etape.selectedOptions[0].text + ' : ' + ids.length + (ids.length > 1 ? ' commandes' : ' commande') + ' ? Aucun e-mail ne part.')) return;
+    const bouton = form.querySelector('[type=submit]'); bouton.disabled = true; let r = [];
+    try {
+      if (etape === 'expediee') { for (const x of champs()) r = r.concat(await envoyer([x.dataset.id], etape, x.value.trim())); } else r = await envoyer(ids, etape, '');
+    } catch (x) { res.textContent = x.message; bouton.disabled = false; return; }
+    const combien = (v) => r.filter((x) => v.indexOf(x) >= 0).length;
+    res.textContent = courriel ? 'Envoyés : ' + combien(['envoye']) + ' · gardés en attente : ' + combien(['en_attente']) + ' · échecs : ' + combien(['echec', 'introuvable']) : 'Rangées : ' + combien(['rangee']);
     setTimeout(() => location.reload(), 2500);
   });
+  trier(); filtrer();
 })();
 </script>
 {% endblock %}

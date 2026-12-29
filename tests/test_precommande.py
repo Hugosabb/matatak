@@ -859,16 +859,19 @@ class PrecommandeTestCase(AioHTTPTestCase):
             }
         )
         ligne = commandes._ligne(await get_app_state(self.app).db.commande.find_one({}))
-        self.assertEqual(ligne["champs_adresse"], ["1 rue des Lilas", "Bât. B", "14000", "Caen"])
+        self.assertEqual(ligne["lignes_adresse"], ["1 rue des Lilas", "Bât. B"])
+        self.assertEqual((ligne["code_postal"], ligne["ville"], ligne["pays"]), ("14000", "Caen", ""))
         self.assertEqual(ligne["adresse"], "1 rue des Lilas, Bât. B, 14000, Caen, FR")  # export CSV
         with mock.patch.object(commandes, "_admin", commandes.get_user_context):
             page = await (await self.client.get("/precommande/commandes")).text()
-        for champ in ("A B", "+33600000000", "4720R", "Tabac &lt;Gare&gt;", "14000", "Caen"):
+        # nom et prénom séparés, téléphone comme dans le formulaire (Hugo, 29/12)
+        for champ in ("A", "B", "0600000000", "4720R", "Tabac &lt;Gare&gt;", "14000", "Caen"):
             self.assertIn('class="copie" title="Copier">%s</button>' % champ, page)
-        self.assertIn('data-copie="A B\n1 rue des Lilas\nBât. B\n14000\nCaen">Tout</button>', page)
+        self.assertIn('data-copie="A B\n1 rue des Lilas\nBât. B\n14000 Caen">Tout</button>', page)
         # hors de France, le pays aussi
         autre = {"_id": "x", "adresse": {"city": "Liège", "country": "BE"}}
-        self.assertEqual(commandes._ligne(autre)["champs_adresse"], ["Liège", "BE"])
+        ligne = commandes._ligne(autre)
+        self.assertEqual((ligne["ville"], ligne["pays"]), ("Liège", "BE"))
 
     async def test_pas_de_retrait_si_la_boutique_est_retiree(self):
         """Sans « retrait » dans precommande.json, ni choix sur la page ni livraison gratuite par le serveur."""

@@ -9,9 +9,13 @@ Pas de carte pour la même raison (les tuiles d'une carte viendraient d'ailleurs
 
 Service web Chronopost « PointRelaisServiceWS », méthode recherchePointChronopostInter (appel GET de CXF). Il faut
 un compte Chronopost : celui du Pion Magique (Hugo, 24/11, à voir avec eux). Réglages, hors du dépôt :
-    CHRONOPOST_COMPTE, CHRONOPOST_MOT_DE_PASSE
-⚠️ Les noms des paramètres et des champs de la réponse viennent de modules publics qui utilisent ce service
-(Thelia, PrestaShop) : à vérifier au premier essai avec le vrai compte (lecture tolérante ci-dessous).
+    CHRONOPOST_COMPTE         le numéro de contrat, 8 chiffres
+    CHRONOPOST_MOT_DE_PASSE   le mot de passe « Chronotrace » de ce contrat, 6 chiffres. Ce n'est pas celui du compte
+                              chronopost.fr ; Chronopost le donne au titulaire du contrat (hotline des modules
+                              e-commerce : 0 825 885 866) et ouvre l'accès aux « web services »
+    CHRONOPOST_PRODUIT        facultatif : code du produit (86, Chrono Relais, par défaut)
+Vérifié le 29/12/2026 avec la description officielle du service (WSDL) et le compte d'essai public des modules
+Chronopost : questions et réponses se lisent bien. Pour essayer un mot de passe : python3 outils/essai-chronopost.py
 
 Sans compte : de faux relais sur le serveur de test (PROD faux) pour voir l'écran ; en prod, la recherche est
 fermée et le paiement se fait comme avant (adresse demandée par Stripe).
@@ -65,6 +69,11 @@ def _texte(el, *noms) -> str:
 def lire_reponse(xml: str) -> list[dict]:
     """Les relais d'une réponse du service (XML SOAP), quels que soient les espaces de noms."""
     racine = ET.fromstring(xml)
+    for el in racine.iter():
+        # refus (mauvais mot de passe, web services pas ouverts…) : une erreur, pas « aucun relais près de chez vous »
+        if _local(el.tag) == "errorCode" and (el.text or "0").strip() not in ("0", ""):
+            message = next((x.text for x in racine.iter() if _local(x.tag) == "errorMessage"), "")
+            raise RuntimeError("Chronopost refuse : %s (code %s)" % (message, el.text.strip()))
     relais = []
     for el in racine.iter():
         if _local(el.tag) != "listePointRelais":
@@ -139,7 +148,7 @@ async def chercher(cp: str, ville: str, adresse: str = "") -> list[dict]:
         "city": ville,
         "countryCode": "FR",
         "type": "P",
-        "productCode": "86",  # Chrono Relais ⚠️ à confirmer avec le contrat
+        "productCode": os.environ.get("CHRONOPOST_PRODUIT", "").strip() or "86",  # Chrono Relais
         "service": "T",
         "weight": "1500",  # grammes : une boîte (⚠️ à peser)
         "shippingDate": demain,
@@ -149,6 +158,10 @@ async def chercher(cp: str, ville: str, adresse: str = "") -> list[dict]:
         "language": "FR",
         "version": "2.0",
     }
+    if not adresse:
+        del params[
+            "address"
+        ]  # vide, elle fait répondre 500 à Chronopost ; absente, il cherche autour de la ville
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as s:
         async with s.get(ADRESSE_WS, params=params) as rep:
             texte = await rep.text()

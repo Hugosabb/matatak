@@ -240,6 +240,8 @@ post_routes = (
     ("/precommande/newsletter", boutique.newsletter),
     ("/precommande/code", boutique.verifier_code),
     ("/precommande/commandes/nouvelle", commandes.nouvelle),
+    ("/precommande/commandes/nom", commandes.nom),
+    ("/precommande/commandes/relais", commandes.choisir_relais),
     ("/precommande/commandes/connexion", commandes.connexion_envoi),
     ("/precommande/commandes/deconnexion", commandes.deconnexion),
     ("/api/aventure", aventure_compte.enregistrer),

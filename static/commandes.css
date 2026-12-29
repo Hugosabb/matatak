@@ -1,35 +1,135 @@
-/* Page des commandes (réservée à Hugo) : simple et lisible, aux couleurs du site */
-main.commandes { width: min(1200px, 100% - 32px); margin: 0 auto; padding: 28px 0 48px; color: var(--mt-encre); font: 400 14px/1.45 'Nunito', system-ui, sans-serif; }
+/* Page des commandes (réservée à Hugo) : un tableau qui se trie, se filtre et se copie case par case (29/12/2026) */
+main.commandes { width: min(1720px, 100% - 32px); margin: 0 auto; padding: 28px 0 48px; color: var(--mt-encre); font: 400 14px/1.4 'Nunito', system-ui, sans-serif; }
+main.commandes.choisit { padding-bottom: 260px; }
 /* l'en-tête de la page, pas celui du site (site.css donne à tout <header> une ligne flex de 60 px) */
 .commandes > header { display: block; height: auto; z-index: auto; }
 .commandes h1 { margin: 0 0 6px; }
-.commandes h2 { font-size: 17px; margin: 0 0 10px; }
-.commandes header p { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; color: var(--mt-doux); }
+.commandes .titre { display: flex; flex-wrap: wrap; align-items: baseline; }
+.commandes .titre > * { margin: 0 22px 8px 0; }
+.commandes .titre p { flex: 1 1 auto; color: var(--mt-doux); }
+.commandes .lien { all: unset; color: var(--mt-or); font: 700 14px 'Nunito', system-ui, sans-serif; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.commandes .lien:hover { color: var(--mt-jaune); }
+.commandes .titre .lien { margin: 0 0 8px 22px; }
 .commandes .alerte { padding: 10px 14px; border-radius: 10px; background: var(--mt-surface-2); box-shadow: inset 0 0 0 1px var(--mt-or-fonce); color: var(--mt-encre); }
-.commandes .nouvelle { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; margin: 18px 0; padding: 16px; border-radius: 14px; background: var(--mt-surface); }
-.commandes .nouvelle h2 { flex-basis: 100%; }
-.commandes .nouvelle label { display: grid; gap: 4px; font-weight: 700; }
-.commandes .nouvelle .pour-texte { flex: 1 1 320px; }
-.commandes input:not([type="checkbox"]), .commandes select, .commandes textarea { padding: 8px 10px; border: 0; border-radius: 8px; background: var(--mt-surface-2); color: var(--mt-encre); font: inherit; }
-.commandes .resultat { flex-basis: 100%; margin: 0; color: var(--mt-or); font-weight: 700; }
-.commandes .tableau { overflow-x: auto; }
-.commandes table { width: 100%; border-collapse: collapse; }
-.commandes th, .commandes td { padding: 8px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--mt-filet); }
-.commandes th { color: var(--mt-doux); font-weight: 800; white-space: nowrap; }
+.commandes input:not([type="checkbox"]), .commandes select, .commandes textarea { box-sizing: border-box; padding: 9px 12px; border: 0; border-radius: 8px; background: var(--mt-surface-2); color: var(--mt-encre); font: inherit; }
+.commandes input:focus-visible, .commandes select:focus-visible, .commandes textarea:focus-visible, .commandes button:focus-visible { outline: 2px solid var(--mt-or); outline-offset: 1px; }
+.commandes input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--mt-or); }
 .commandes small { color: var(--mt-doux); }
-/* champs copiés d'un toucher (22/12/2026) : on les voit comme des étiquettes, un ✓ confirme la copie */
-.commandes button.copie { all: unset; display: inline-block; margin: 2px 4px 2px 0; padding: 1px 7px; border-radius: 6px; background: var(--mt-surface-2); color: var(--mt-encre); font: inherit; cursor: copy; overflow-wrap: break-word; }
-.commandes button.copie:hover { box-shadow: inset 0 0 0 1px var(--mt-or-fonce); }
-.commandes button.copie:focus-visible { outline: 2px solid var(--mt-or); }
-.commandes button.copie.entiere { color: var(--mt-or); font-weight: 700; }
-.commandes button.copie.copiee { background: var(--mt-or-fonce); color: var(--mt-encre); }
+.commandes [hidden] { display: none !important; }
+
+/* chercher, filtrer */
+.commandes .outils { display: flex; flex-wrap: wrap; align-items: center; margin: 14px -5px 0; }
+.commandes .outils > * { margin: 5px; }
+.commandes .chercher { flex: 0 1 300px; min-width: 0; }
+.commandes .vues { display: flex; flex-wrap: wrap; border-radius: 10px; background: var(--mt-surface); }
+.commandes .vues button { all: unset; box-sizing: border-box; padding: 9px 13px; border-radius: 10px; color: var(--mt-doux); font-weight: 700; cursor: pointer; }
+.commandes .vues button b { margin-left: 3px; font-weight: 800; }
+.commandes .vues button:hover { color: var(--mt-encre); }
+.commandes .vues button[aria-pressed="true"] { background: var(--mt-or); color: #241805; }
+.commandes .trier { display: none; font-weight: 700; }
+.commandes .aide { max-width: none; margin: 8px 0 12px; padding: 0; color: var(--mt-doux); font-size: 13px; }
+
+/* le tableau */
+.commandes .tableau { overflow-x: auto; border-radius: 12px; background: var(--mt-nuit); }
+.commandes table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.commandes th, .commandes td { padding: 8px 5px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--mt-filet); }
+.commandes th { padding-block: 0; white-space: nowrap; vertical-align: bottom; }
+.commandes th.choix { padding-bottom: 10px; }
+.commandes th[data-cle="cp"] { white-space: normal; }
+.commandes th button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 10px 18px 10px 0; color: var(--mt-doux); font-weight: 800; cursor: pointer; position: relative; }
+.commandes th button:hover, .commandes th:not([aria-sort="none"]) button { color: var(--mt-or); }
+.commandes th button::after { content: "↕"; position: absolute; margin-left: 5px; opacity: .35; }
+.commandes th[aria-sort="ascending"] button::after { content: "↑"; opacity: 1; }
+.commandes th[aria-sort="descending"] button::after { content: "↓"; opacity: 1; }
+.commandes tbody tr:hover { background: var(--mt-surface); }
+.commandes tr.cochee { background: var(--mt-surface); box-shadow: inset 3px 0 0 var(--mt-or); }
+.commandes tr.echouee, .commandes tr.en_attente, .commandes tr.remboursee, .commandes tr.test { opacity: .6; }
+.commandes td.date { white-space: nowrap; }
+.commandes td.nom { min-width: 104px; }
+.commandes td.ville, .commandes td.prenom { min-width: 80px; }
+.commandes td.rue { min-width: 160px; }
+.commandes td.mode { min-width: 112px; position: relative; }
+.commandes td.etape { min-width: 104px; }
+.commandes td.contact { min-width: 168px; }
+.commandes td.total { min-width: 62px; }
+.commandes td.date .copie { margin: 2px 0 0 -5px; padding: 0 5px; background: none; color: var(--mt-doux); font-size: 11.5px; }
+.commandes .etape a { margin-left: 2px; color: var(--mt-or); font-size: 12.5px; }
+.commandes .rien { padding: 24px 6px; color: var(--mt-doux); }
+
+/* chaque case se copie d'un clic : ✓ pour celles déjà copiées, un trait d'or autour de la suivante */
+.commandes button.copie { all: unset; display: inline-block; max-width: 260px; margin: 0 4px 4px 0; padding: 2px 7px; border-radius: 6px; background: var(--mt-surface-2); color: var(--mt-encre); font: inherit; white-space: normal; overflow-wrap: break-word; cursor: copy; position: relative; }
+.commandes td.contact button.copie { overflow-wrap: anywhere; }
+.commandes button.copie:hover, .commandes button.copie.suivante { box-shadow: 0 0 0 1.5px var(--mt-or); }
+.commandes button.copie.entiere { color: var(--mt-or); font-weight: 700; font-size: 12.5px; }
+.commandes button.copie.copiee { background: var(--mt-or-fonce); color: #fff; animation: commandes-copiee .35s ease-out; }
 .commandes button.copie.copiee::after { content: " ✓"; }
+@keyframes commandes-copiee { from { background: var(--mt-or); color: #241805; } }
+.commandes button.echanger { all: unset; padding: 2px 5px; border-radius: 6px; color: var(--mt-discret); cursor: pointer; }
+.commandes button.echanger:hover { color: var(--mt-or); }
+.commandes button.echanger.douteux { color: var(--mt-or); font-weight: 800; }
+/* relais proposés autour de l'adresse du client */
+.commandes .lien.relais { font-size: 12.5px; white-space: nowrap; }
+.commandes .liste-relais { position: absolute; z-index: 3; top: 26px; right: 0; width: 330px; padding: 6px 10px; border-radius: 12px; background: var(--mt-surface); box-shadow: 0 0 0 1px var(--mt-or-fonce), 0 12px 30px rgba(0, 0, 0, .6); }
+.commandes .liste-relais .proposition { all: unset; box-sizing: border-box; display: block; width: 100%; margin: 4px 0; padding: 6px 8px; border-radius: 8px; background: var(--mt-surface-2); font-size: 12.5px; cursor: pointer; }
+.commandes .liste-relais .proposition:hover { box-shadow: 0 0 0 1.5px var(--mt-or); }
+.commandes .liste-relais .fermer { width: auto; padding: 4px 8px; background: none; color: var(--mt-doux); }
 /* remise en main propre : le client l'aimerait avant Noël (« Oui, si possible ») */
 .commandes small.noel.oui { color: var(--mt-or); font-weight: 700; }
-.commandes tr.echouee, .commandes tr.en_attente, .commandes tr.remboursee, .commandes tr.test { opacity: .6; }
+
+/* écrire aux clients cochés, ou ranger leurs commandes : une barre posée en bas dès qu'une case est cochée */
+.commandes .nouvelle { position: fixed; z-index: 20; left: 50%; bottom: 14px; transform: translateX(-50%); box-sizing: border-box; width: min(1080px, 100% - 24px); max-height: 60vh; overflow: auto; padding: 14px 18px; border-radius: 14px; background: var(--mt-surface); box-shadow: 0 0 0 1px var(--mt-or-fonce), 0 12px 40px rgba(0, 0, 0, .6); }
+.commandes .nouvelle .ligne { display: flex; flex-wrap: wrap; align-items: center; margin: -4px 0; }
+.commandes .nouvelle .ligne > * { margin: 4px 18px 4px 0; }
+.commandes .nouvelle .combien { color: var(--mt-or); font-weight: 800; }
+.commandes .nouvelle .ligne label { flex: 1 1 260px; display: flex; align-items: center; font-weight: 700; }
+.commandes .nouvelle .ligne label span { margin-right: 10px; white-space: nowrap; }
+.commandes .nouvelle .ligne select { flex: 1 1 auto; min-width: 0; }
+.commandes .nouvelle .pour-texte { display: grid; gap: 4px; margin-top: 12px; font-weight: 700; }
+.commandes .pour-suivi { min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
+.commandes .pour-suivi legend { padding: 0; margin-bottom: 6px; color: var(--mt-doux); font-size: 13px; }
+.commandes .suivis { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px 18px; }
+.commandes .suivis label { display: flex; align-items: center; }
+.commandes .suivis label span { flex: 1 1 0; min-width: 0; margin-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.commandes .suivis input:not([type="checkbox"]) { flex: 0 0 170px; padding: 6px 10px; }
+.commandes .resultat { margin: 10px 0 0; color: var(--mt-or); font-weight: 700; }
+.commandes .resultat:empty { display: none; }
+
+/* téléphone et petite fenêtre : une fiche par commande, le titre de chaque case à gauche */
+@media (max-width: 900px) {
+  .commandes .trier { display: block; }
+  .commandes .chercher { flex: 1 1 100%; font-size: 16px; }
+  .commandes .aide { font-size: 12.5px; }
+  .commandes table, .commandes tbody { display: block; }
+  .commandes thead { display: none; }
+  .commandes tbody tr { display: block; position: relative; margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; background: var(--mt-surface); }
+  .commandes td { display: block; position: relative; padding: 5px 0; border: 0; }
+  .commandes td[data-titre] { padding-left: 92px; }
+  .commandes td:empty { display: none; }
+  .commandes td[data-titre]::before { content: attr(data-titre); position: absolute; left: 0; color: var(--mt-doux); font-size: 12.5px; }
+  .commandes td.nom::before, .commandes td.prenom::before, .commandes td.rue::before, .commandes td.cp::before, .commandes td.ville::before, .commandes td.contact::before { top: 12px; }
+  .commandes td.date div { display: inline; }
+  .commandes .liste-relais { position: static; width: auto; }
+  .commandes td.choix { position: absolute; z-index: 1; top: 12px; right: 14px; padding: 0; }
+  .commandes td.choix input { width: 24px; height: 24px; }
+  .commandes td.date { font-weight: 800; }
+  .commandes td.date .copie { margin-left: 8px; }
+  .commandes .tableau { background: none; }
+  .commandes .nouvelle .ligne label { flex-basis: 100%; margin-right: 0; min-width: 0; }
+  .commandes .titre .lien { margin: 0 22px 8px 0; }
+  .commandes button.copie { max-width: 100%; padding: 6px 10px; font-size: 15px; }
+  .commandes button.echanger { padding: 6px 10px; }
+  main.commandes.choisit { padding-bottom: 60vh; }
+  .commandes .nouvelle { bottom: calc(var(--mt-tab-h) + 8px); }
+}
 /* page de connexion (22/12/2026) : un formulaire étroit, centré, lisible au téléphone */
 .commandes-connexion form { display: grid; gap: 14px; width: min(360px, 100%); margin: 8vh auto 0; padding: 24px; border-radius: 14px; background: var(--mt-surface); }
 .commandes-connexion form h1 { margin: 0 0 4px; }
 .commandes-connexion label { display: grid; gap: 6px; font-weight: 700; }
 .commandes-connexion input:not([type="checkbox"]) { font-size: 16px; }
 .commandes-connexion .alerte { margin: 0; }
+
+/* grand écran : les titres des colonnes restent visibles quand on descend */
+@media (min-width: 1260px) {
+  .commandes .tableau { overflow: visible; }
+  .commandes thead th { position: sticky; top: var(--commandes-haut, 60px); z-index: 2; background: var(--mt-nuit); box-shadow: inset 0 -1px 0 var(--mt-filet); }
+}
