@@ -1,3 +1,6 @@
+// Posé par /static/stockfish.js
+declare const Stockfish: any;
+
 /** Stockfish peut-il tourner ici ? Il partage sa mémoire entre plusieurs fils (SharedArrayBuffer), ce que les
  *  navigateurs réservent aux pages « isolées » (en-têtes de server/server.py). Le navigateur intégré d'une appli
  *  (Instagram…) n'isole pas toujours les pages : voir client/moteurSecours.ts. */
