@@ -40,6 +40,7 @@ import { handleOngoingGameEvents, Game, gameViewPlaying, compareGames } from './
 import { createWebsocket } from "@/socket/webSocketUtils";
 import { variantsIni } from './variantsIni';
 import { loadEngine } from './engineLoader';
+import { moteurSecours } from './moteurSecours';
 import { setPocketRowCssVars } from './pocketRow';
 
 let rang = false;
@@ -55,6 +56,8 @@ const REFLEXION_MAX = 5000;
 const REFLEXION_MAX_FORT = 8000;
 const RESERVE_PRESSE = 30 * 1000;
 const CALCUL_FORT = 7000;
+// Sans réponse de Stockfish après ce délai (ms), le moteur de secours prend la partie (client/moteurSecours.ts)
+const ATTENTE_STOCKFISH = 15000;
 const LVL_DEPTHS = [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 7, 9, 13, 17, 22];
 
 export class RoundController extends GameController {
@@ -240,7 +243,12 @@ export class RoundController extends GameController {
             console.log('Fairy-Stockfish engine loaded for round.');
             //setInterval(() => this.searchBestMove(), 3000);
             this.connectFsf();
-        }).catch(console.error);
+        }).catch((e) => {
+            console.warn('Stockfish ne démarre pas, moteur de secours :', e);
+            this.passerAuSecours();
+        });
+        // Il ne répond toujours pas (connexion lente, navigateur intégré d'une appli) : le joueur n'attend pas
+        if (this.contreIA() && !this.spectator && !this.finishedGame) setTimeout(() => this.passerAuSecours(), ATTENTE_STOCKFISH);
 
         const parts = this.fullfen.split(" ");
         this.clockOn = (Number(parts[parts.length - 1]) >= 2) && !this.corr;
@@ -1813,6 +1821,14 @@ export class RoundController extends GameController {
             else
                 this.vmiscInfoB = patch(this.vmiscInfoB, h('div#misc-infob', ''));
         }
+    }
+
+    /** Stockfish n'a pas démarré : l'ordinateur joue avec le moteur de secours (avant, il ne jouait jamais). */
+    private passerAuSecours() {
+        if (this.uciOk) return;
+        try { window.fsf?.terminate?.(); } catch { /* il n'a jamais démarré */ }
+        window.onFSFline = this.onFSFline;
+        window.fsf = moteurSecours(this.ffish, this.onFSFline);
     }
 
     connectFsf() {

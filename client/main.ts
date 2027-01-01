@@ -35,6 +35,7 @@ import { devVariants, variantGroups, VARIANTS } from './variants';
 import { variantsIni } from './variantsIni';
 import { showUsernameDialog } from './usernameDialog';
 import { brancherLaNavigation } from './navigation';
+import { proposerLeNavigateur } from './navigateurIntegre';
 
 
 // redirect to correct URL except Heroku preview/dev apps
@@ -222,6 +223,7 @@ function start() {
     if (model["embed"]) return;
 
     brancherLaNavigation();
+    proposerLeNavigateur(model.view);
 
     document.querySelector('.hamburger')?.addEventListener('click', () => {
         const topnav = document.querySelector('.topnav');

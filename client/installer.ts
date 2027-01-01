@@ -1,6 +1,8 @@
 // Fenêtre « Installer l'appli » : bouton natif quand le navigateur le permet, sinon les gestes à faire
 // selon l'appareil et le navigateur (détectés par static/js/installer.js).
 
+import { appliHote, ouvrirAideNavigateur } from './navigateurIntegre';
+
 interface Installeur {
     installee(): boolean;
     plateforme(): { appareil: 'ios' | 'android' | 'ordinateur'; navigateur: string };
@@ -79,6 +81,8 @@ function listeEtapes(g: Guide): HTMLElement {
 }
 
 export function ouvrirInstallation() {
+    // Dans Instagram ou une autre appli, rien ne s'installe : d'abord ouvrir le site dans le navigateur
+    if (appliHote()) { ouvrirAideNavigateur(); return; }
     const i = installeur();
     if (!i) return;
     document.getElementById('installer-dialog')?.remove();

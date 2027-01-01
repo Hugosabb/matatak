@@ -22,7 +22,7 @@ if [ ! -x ./node_modules/typescript/bin/tsc ]; then
   echo "tsc introuvable (node_modules manquant) : rien n'a été vérifié"; echecs+=("types")
 else
   nouvelles=$(./node_modules/typescript/bin/tsc --incremental false --noEmit 2>&1 \
-    | grep -E "client/(draft|carteAnimee|collection|apprendre|equipe|installer|rois|editor/)" || true)
+    | grep -E "client/(draft|moteurSecours|engineLoader|navigateurIntegre|carteAnimee|collection|apprendre|equipe|installer|rois|editor/)" || true)
   if [ -n "$nouvelles" ]; then echo "$nouvelles"; echecs+=("types"); else echo "ok"; fi
 fi
 
